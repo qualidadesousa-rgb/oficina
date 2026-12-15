@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Oficina Pro (teste)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="shell"><aside class="side"><div class="brand"><span class="logo">🏍️</span><div><b>Oficina Pro</b><small>Gestão de oficina</small><span class="env" id="env" style="display:none"></span></div></div>
+<nav><button class="tab" data-tab="home">Painel</button><button class="tab" data-tab="orc">Orçamentos</button><button class="tab" data-tab="os">Ordens de serviço</button><div class="soon">Em breve</div><span>Estoque</span><span>Financeiro</span><span>Relatórios</span></nav><div class="me"><div id="who"></div><button class="tab" id="sair">Sair</button></div></aside>
+<div class="content"><div class="top"><h1 id="ttl"></h1></div>
+<main id="app"></main>
+</div></div>
+<div id="auth"></div><div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>window.AMBIENTE="dev";</script>
+<script src="../app.js"></script>
+</body>
+</html>
