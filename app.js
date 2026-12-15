@@ -5,7 +5,7 @@ try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){document.getElementById("ap
 function save(){}
 function brl(n){return (n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function tot(q){var s=0;q.itens.forEach(function(i){s+=(+i.q||0)*(+i.v||0)});return Math.max(0,s-(+q.desc||0))}
+function tot(q){var s=0;q.itens.forEach(function(i){s+=(num(i.q)||1)*num(i.v)});return Math.max(0,s-num(q.desc))}
 function dt(s){return new Date(s).toLocaleDateString("pt-BR")}
 function novo(){return {id:0,cliente:"",tel:"",moto:"",placa:"",km:"",problema:"",itens:[{t:"Serviço",d:"",q:1,v:""}],desc:"",status:"aberto",data:new Date().toISOString()}}
 var SL={aguardando:"Aguardando",andamento:"Em andamento",pronta:"Pronta p/ retirada",entregue:"Entregue"};
