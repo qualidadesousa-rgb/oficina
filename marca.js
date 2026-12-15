@@ -18,3 +18,4 @@ window.wa=function(q,t){var u=w0(q,t),p=u.indexOf("?text=");if(p<0)return u;
 var msg=decodeURIComponent(u.slice(p+6))+"\n\n— "+NOME+" · "+FONE;
 return u.slice(0,p)+"?text="+encodeURIComponent(msg)};
 })();
+if(document.getElementById("go"))window.loginView();
