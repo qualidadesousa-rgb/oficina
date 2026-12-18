@@ -84,6 +84,7 @@ var h='<div class="card"><div class="row"><h1>'+(d.id?(comp?"Orçamento compleme
 if(comp&&o)h+='<p class="mu" style="margin:8px 0 0">Complementar à <b>'+on(o.id)+'</b> · orçamento original '+oc(o.orc)+'</p>';
 if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dth(d.aprov)+(d.forma?' · '+FORMA[d.forma]:'')+(d.forma&&d.forma!=="assinatura_tablet"&&d.forma!=="cliente_link"&&d.por?' · registrado por '+esc(d.por):'')+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button>'+(d.aobs?'<div class="mu">Obs.: '+esc(d.aobs)+'</div>':'')+(d.assin?'<div><img alt="Assinatura" src="'+esc(d.assin)+'" style="height:60px;background:#fff;border-radius:6px;margin-top:8px"></div>':'')+'</div>';
 if(d.status==="recusado"&&d.forma==="cliente_link")h+='<p class="mu" style="margin:10px 0 0">Recusado pelo cliente pelo link em '+dth(d.resp)+'</p>';
+if(!lock)h+='<div style="margin-top:12px"><button class="btn" data-a="lula">🎤 Falar com o Lula</button></div>';
 h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input data-f="cliente" value="'+esc(d.cliente)+'"></div><div><label>Telefone</label><input data-f="tel" inputmode="tel" value="'+esc(d.tel)+'"></div>'+
 '<div><label>Moto (modelo/ano) *</label><input data-f="moto" value="'+esc(d.moto)+'"></div><div class="g3 g" style="gap:10px;padding:0"><div><label>Placa</label><input data-f="placa" value="'+esc(d.placa)+'"></div><div><label>Km</label><input data-f="km" inputmode="numeric" value="'+esc(d.km)+'"></div></div>'+
 '<div class="full"><label>Problema relatado</label><textarea data-f="problema">'+esc(d.problema)+'</textarea></div></div>'+
@@ -212,6 +213,47 @@ try{var ok=await persist(d);
 if(ok){if(draft&&!draft.id&&d.id)draft.id=d.id;var a=document.getElementById("auto");if(a)a.textContent="Salvo automaticamente às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}
 else{sujo=true}}
 finally{salvando=false}}
+function lulaLocal(t){
+var o={cliente:"",telefone:"",moto:"",placa:"",km:"",problema:t,itens:[],desconto:0},m;
+m=t.match(/\b([A-Za-z]{3})[\s-]?(\d)[\s-]?([A-Za-z0-9])[\s-]?(\d{2})\b/);if(m)o.placa=(m[1]+m[2]+m[3]+m[4]).toUpperCase();
+m=t.match(/\(?\b\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}\b/);if(m)o.telefone=m[0].replace(/\D/g,"");
+m=t.match(/(\d[\d.]*)\s*(mil)?\s*(km|quil[oô]metros)/i);if(m){var n=parseFloat(m[1].replace(/\./g,""));if(m[2]&&n<1000)n*=1000;o.km=String(n)}
+return o}
+function lulaAplicar(o,via){
+function setv(k,v){v=String(v==null?"":v).trim();if(v&&!String(draft[k]||"").trim())draft[k]=v}
+setv("cliente",o.cliente);setv("tel",o.telefone);setv("moto",o.moto);setv("placa",String(o.placa||"").toUpperCase());setv("km",o.km);
+var p=String(o.problema||"").trim();if(p)draft.problema=String(draft.problema||"").trim()?String(draft.problema).trim()+"\n"+p:p;
+var novos=(o.itens||[]).filter(function(i){return i&&String(i.descricao||"").trim()}).map(function(i){var v=+i.valor||0;return {t:i.tipo==="Peça"?"Peça":"Serviço",d:String(i.descricao).trim(),q:+i.quantidade||1,v:v?String(v).replace(".",","):""}});
+if(novos.length){draft.itens=draft.itens.filter(function(i){return String(i.d).trim()||num(i.v)}).concat(novos)}
+if(!draft.itens.length)draft.itens.push({t:"Serviço",d:"",q:1,v:""});
+if(+o.desconto>0&&!num(draft.desc))draft.desc=String(o.desconto).replace(".",",");
+render();
+var m=document.getElementById("msg");
+if(m){m.textContent=via==="Lula"?"Preenchido pelo Lula. Confira tudo, principalmente placa, telefone e valores, antes de salvar.":"O Lula não conseguiu organizar agora. Separei placa, telefone e km e coloquei o resto em Problema relatado. Confira e complete.";m.style.display="block";m.style.color=via==="Lula"?"#1f6f3f":""}
+agendar()}
+function abrirLula(){
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,ouvindo=false,base="",fin="";
+abrirModal('<h2 style="margin:0 0 6px">Lula</h2><p class="mu" style="margin:0 0 10px">Aperte o microfone e fale o cliente, a moto, a placa e o que vai ser feito. Você confere tudo antes de salvar.</p>'+(SR?'<button class="btn pri" id="lmic">🎤 Começar a falar</button>':'<p class="mu">Este navegador não tem ditado. Use o microfone do teclado do celular ou digite abaixo.</p>')+'<textarea id="lt" rows="6" style="margin-top:10px" placeholder="O que você falar aparece aqui. Pode corrigir o texto antes de continuar."></textarea><div class="msg" id="lmsg" style="display:block"></div><div class="acts"><button class="btn pri" id="lok">Preencher orçamento</button><button class="btn" id="lcan">Cancelar</button></div>');
+var ta=document.getElementById("lt"),mic=document.getElementById("lmic");
+function msg(t){var e=document.getElementById("lmsg");if(e)e.textContent=t}
+function parar(){ouvindo=false;if(rec){try{rec.stop()}catch(e){}}if(mic)mic.textContent="🎤 Começar a falar"}
+if(SR&&mic){mic.onclick=function(){
+if(ouvindo){parar();return}
+rec=new SR();rec.lang="pt-BR";rec.continuous=true;rec.interimResults=true;
+base=ta.value.trim();if(base)base+=" ";fin="";
+rec.onresult=function(ev){var tmp="";for(var k=ev.resultIndex;k<ev.results.length;k++){var r=ev.results[k];if(r.isFinal)fin+=r[0].transcript+" ";else tmp+=r[0].transcript}ta.value=base+fin+tmp};
+rec.onend=function(){if(ouvindo){try{rec.start()}catch(e){}}};
+rec.onerror=function(ev){if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){parar();msg("Permita o uso do microfone no navegador para falar.")}};
+msg("");ouvindo=true;mic.textContent="⏹ Parar";try{rec.start()}catch(e){}}}
+document.getElementById("lcan").onclick=function(){parar();fecharModal()};
+document.getElementById("lok").onclick=function(){
+parar();var txt=ta.value.trim();if(txt.length<3){msg("Fale ou digite algo primeiro.");return}
+var b=this;b.disabled=true;b.textContent="Lula está organizando…";
+function fim(o,via){fecharModal();lulaAplicar(o,via)}
+sb.functions.invoke("lula-orcamento",{body:{texto:txt}}).then(function(r){
+var o=r&&r.data&&r.data.ok?r.data.orcamento:null;
+if(o)fim(o,"Lula");else fim(lulaLocal(txt),"local")
+}).catch(function(){fim(lulaLocal(txt),"local")})}}
 async function aprovar(forma,obs,assin){
 if(ocupado)return;
 ocupado=true;
@@ -241,6 +283,7 @@ else if(a==="assinar"){abrirAssinatura()}
 else if(a==="copiarlink"){var lk=linkOrc(draft);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(lk).then(function(){toast("Link copiado.")},function(){toast(lk)})}else{toast(lk)}}
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
+else if(a==="lula"){abrirLula()}
 else if(a==="additem"){draft.itens.push({t:"Serviço",d:"",q:1,v:""});items()}
 else if(a==="rmitem"){draft.itens.splice(+t.dataset.n,1);if(!draft.itens.length)draft.itens.push({t:"Serviço",d:"",q:1,v:""});items();calc();agendar()}
 else if(a==="voltar"){flush().then(function(){draft=null;render()})}
