@@ -49,7 +49,7 @@ return h;
 
 function aprovTxt(q){
 if(!q||q.status!=="aprovado"||!q.forma)return "";
-return "Aprovação: <b>"+esc(FORMA[q.forma]||q.forma)+"</b> em "+dth(q.aprov)+(q.forma!=="assinatura_tablet"&&q.por?" · registrado por "+esc(q.por):"")+(q.aobs?" · "+esc(q.aobs):"");
+return "Aprovação: <b>"+esc(FORMA[q.forma]||q.forma)+"</b> em "+dth(q.aprov)+(q.forma!=="assinatura_tablet"&&q.forma!=="cliente_link"&&q.por?" · registrado por "+esc(q.por):"")+(q.aobs?" · "+esc(q.aobs):"");
 }
 function assinar(q,rotulo){
 var img=q&&q.assin?"<img class=\"d-ass\" src=\""+esc(q.assin)+"\" alt=\"\">":"";
