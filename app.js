@@ -18,8 +18,8 @@ function comps(o){return S.q.filter(function(x){return x.osId==o.id&&x.tipo==="c
 function osTotal(o){var s=0;S.q.forEach(function(q){if(q.osId==o.id&&q.status==="aprovado")s+=tot(q)});return s}
 function novo(){return {id:0,tipo:"original",osId:null,cliente:"",tel:"",moto:"",placa:"",km:"",problema:"",itens:[{t:"Serviço",d:"",q:1,v:""}],desc:"",status:"aberto",data:new Date().toISOString()}}
 var SL={aguardando:"Aguardando",andamento:"Em andamento",pronta:"Pronta p/ retirada",entregue:"Entregue"};
-var FORMA={assinatura_tablet:"Assinatura no tablet",oficina_verbal:"Verbal / telefone",oficina_whatsapp:"WhatsApp",oficina_balcao:"Balcão (pessoalmente)"};
-var COLS="id,tipo,os_id,cliente,telefone,moto,placa,km,problema,desconto,status,observacoes,criado_em,aprovado_em,aprovacao_forma,aprovacao_obs,aprovado_por_nome,valor_aprovado,orcamento_itens(*)";
+var FORMA={assinatura_tablet:"Assinatura no tablet",oficina_verbal:"Verbal / telefone",oficina_whatsapp:"WhatsApp",oficina_balcao:"Balcão (pessoalmente)",cliente_link:"Link de aprovação (cliente)"};
+var COLS="id,tipo,os_id,cliente,telefone,moto,placa,km,problema,desconto,status,observacoes,criado_em,aprovado_em,aprovacao_forma,aprovacao_obs,aprovado_por_nome,valor_aprovado,token,respondido_em,orcamento_itens(*)";
 var ASS={};
 async function getAss(id){if(ASS[id])return ASS[id];var r=await sb.from("orcamentos").select("assinatura").eq("id",id).single();if(!r.error&&r.data&&r.data.assinatura)ASS[id]=r.data.assinatura;return ASS[id]||""}
 var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}";document.head.appendChild(ms);
@@ -81,14 +81,15 @@ function editor(){
 var d=draft,comp=d.tipo==="complementar",o=comp&&d.osId?osById(d.osId):null,lock=ro();
 var h='<div class="card"><div class="row"><h1>'+(d.id?(comp?"Orçamento complementar ":"Orçamento ")+oc(d.id):(comp?"Novo orçamento complementar":"Novo orçamento"))+'</h1>'+(d.id?'<span class="badge b-'+d.status+'">'+d.status+'</span>':'')+'</div>';
 if(comp&&o)h+='<p class="mu" style="margin:8px 0 0">Complementar à <b>'+on(o.id)+'</b> · orçamento original '+oc(o.orc)+'</p>';
-if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dth(d.aprov)+(d.forma?' · '+FORMA[d.forma]:'')+(d.forma&&d.forma!=="assinatura_tablet"&&d.por?' · registrado por '+esc(d.por):'')+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button>'+(d.aobs?'<div class="mu">Obs.: '+esc(d.aobs)+'</div>':'')+(d.assin?'<div><img alt="Assinatura" src="'+esc(d.assin)+'" style="height:60px;background:#fff;border-radius:6px;margin-top:8px"></div>':'')+'</div>';
+if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dth(d.aprov)+(d.forma?' · '+FORMA[d.forma]:'')+(d.forma&&d.forma!=="assinatura_tablet"&&d.forma!=="cliente_link"&&d.por?' · registrado por '+esc(d.por):'')+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button>'+(d.aobs?'<div class="mu">Obs.: '+esc(d.aobs)+'</div>':'')+(d.assin?'<div><img alt="Assinatura" src="'+esc(d.assin)+'" style="height:60px;background:#fff;border-radius:6px;margin-top:8px"></div>':'')+'</div>';
+if(d.status==="recusado"&&d.forma==="cliente_link")h+='<p class="mu" style="margin:10px 0 0">Recusado pelo cliente pelo link em '+dth(d.resp)+'</p>';
 h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input data-f="cliente" value="'+esc(d.cliente)+'"></div><div><label>Telefone</label><input data-f="tel" inputmode="tel" value="'+esc(d.tel)+'"></div>'+
 '<div><label>Moto (modelo/ano) *</label><input data-f="moto" value="'+esc(d.moto)+'"></div><div class="g3 g" style="gap:10px;padding:0"><div><label>Placa</label><input data-f="placa" value="'+esc(d.placa)+'"></div><div><label>Km</label><input data-f="km" inputmode="numeric" value="'+esc(d.km)+'"></div></div>'+
 '<div class="full"><label>Problema relatado</label><textarea data-f="problema">'+esc(d.problema)+'</textarea></div></div>'+
 '<h3 style="margin:16px 0 8px">Itens</h3><div id="its"></div>'+(lock?'':'<button class="btn" data-a="additem">+ Adicionar item</button>')+
 '<div class="g" style="margin-top:12px"><div><label>Desconto (R$)</label><input data-f="desc" inputmode="decimal" value="'+esc(d.desc)+'"></div></div>'+
 '<div class="tot">Total: <span id="tot"></span></div><div class="msg" id="msg"></div>'+
-'<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="assinar">Coletar assinatura</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button><a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
+'<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="assinar">Coletar assinatura</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button>'+(d.id&&d.token&&d.status==="aberto"?'<button class="btn" data-a="copiarlink">Copiar link de aprovação</button>':'')+'<a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
 return h}
 function items(){
 var c=document.getElementById("its");if(!c)return;var h="",lock=ro();
@@ -96,13 +97,14 @@ draft.itens.forEach(function(i,n){h+='<div class="it"><select data-i="'+n+'" dat
 c.innerHTML=h}
 function calc(){var e=document.getElementById("tot");if(e)e.textContent=brl(tot(draft))}
 function fone(t){var n=String(t||"").replace(/\D/g,"");if(n&&n.length<=11)n="55"+n;return n}
+function linkOrc(q){return location.href.split("?")[0].split("#")[0].replace(/[^\/]*$/,"")+"a/?t="+q.token}
 function wa(q,tipo){
 var nome=(q.cliente||"").trim().split(" ")[0],m=q.moto+(q.placa?" ("+q.placa+")":""),s;
 if(tipo==="orc"){
 var L=[],sum=0;q.itens.forEach(function(i){var a=num(i.q)||1,b=num(i.v);if(!i.d.trim()&&!b)return;sum+=a*b;L.push("• "+i.d+" ("+a+"×): "+brl(a*b))});
 if(num(q.desc))L.push("Desconto: − "+brl(num(q.desc)));
 var comp=q.tipo==="complementar";
-s="Olá, "+nome+"! Segue o orçamento"+(comp?" complementar":"")+(q.id?" nº "+oc(q.id):"")+(comp&&q.osId?" (referente à "+on(q.osId)+")":"")+" da sua moto "+m+":\n\n"+L.join("\n")+"\n\n*Total: "+brl(Math.max(0,sum-num(q.desc)))+"*\n\nFicamos no aguardo da sua aprovação."
+s="Olá, "+nome+"! Segue o orçamento"+(comp?" complementar":"")+(q.id?" nº "+oc(q.id):"")+(comp&&q.osId?" (referente à "+on(q.osId)+")":"")+" da sua moto "+m+":\n\n"+L.join("\n")+"\n\n*Total: "+brl(Math.max(0,sum-num(q.desc)))+"*\n\n"+(q.token&&q.status==="aberto"?"Para aprovar ou recusar, é só abrir o link (válido por 7 dias):\n"+linkOrc(q):"Ficamos no aguardo da sua aprovação.")
 }else{
 var t={aguardando:"foi recebida e está aguardando atendimento",andamento:"está em andamento",pronta:"está pronta! Pode vir retirar",entregue:"foi entregue. Obrigado pela preferência!"};
 s="Olá, "+nome+"! Sobre a "+on(q.id)+" da sua moto "+m+": ela "+t[q.status]+"."+(q.obs?"\n\n"+q.obs:"")}
@@ -123,7 +125,7 @@ e=(await sb.from("orcamento_itens").delete().eq("orcamento_id",id)).error;if(e)r
 if(d.itens.length){e=(await sb.from("orcamento_itens").insert(d.itens.map(function(i){return {orcamento_id:id,tipo:i.t,descricao:i.d,quantidade:i.q,valor_unitario:i.v}}))).error;if(e)return fail(e)}
 await load();return true}
 function fail(e){var m=document.getElementById("msg");if(m)m.textContent="Erro ao salvar: "+e.message;toast("Erro: "+e.message);return false}
-function fromDb(r){return {id:r.id,tipo:r.tipo||"original",osId:r.os_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",desc:+r.desconto||0,status:r.status,obs:r.observacoes||"",data:r.criado_em,aprov:r.aprovado_em,forma:r.aprovacao_forma||"",por:r.aprovado_por_nome||"",aobs:r.aprovacao_obs||"",assin:ASS[r.id]||"",itens:(r.orcamento_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,v:+i.valor_unitario}})}}
+function fromDb(r){return {id:r.id,tipo:r.tipo||"original",osId:r.os_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",desc:+r.desconto||0,status:r.status,obs:r.observacoes||"",data:r.criado_em,aprov:r.aprovado_em,forma:r.aprovacao_forma||"",por:r.aprovado_por_nome||"",aobs:r.aprovacao_obs||"",assin:ASS[r.id]||"",token:r.token||"",resp:r.respondido_em,itens:(r.orcamento_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,v:+i.valor_unitario}})}}
 function fromOs(r){return {id:r.id,orc:r.orcamento_origem_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",status:r.status,obs:r.observacoes||"",data:r.criado_em,itens:(r.os_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,o:i.orcamento_id}}),hist:(r.os_historico||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(x){return {ev:x.evento,st:x.status,em:x.em}})}}
 async function load(){
 var r=await sb.from("orcamentos").select(COLS).order("id");
@@ -217,6 +219,7 @@ else if(a==="compl"){var o=osById(t.dataset.id);if(!o)return;draft=novo();draft.
 else if(a==="imprimir"){if(window.abrirDoc)window.abrirDoc(draft,"orc")}
 else if(a==="imprimirOS"){var o2=osById(t.dataset.id);if(o2&&window.abrirDoc){var og=qById(o2.orc);(og&&og.forma==="assinatura_tablet"?getAss(og.id):Promise.resolve()).then(function(){window.abrirDoc(o2,"os")})}}
 else if(a==="assinar"){abrirAssinatura()}
+else if(a==="copiarlink"){var lk=linkOrc(draft);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(lk).then(function(){toast("Link copiado.")},function(){toast(lk)})}else{toast(lk)}}
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
 else if(a==="additem"){draft.itens.push({t:"Serviço",d:"",q:1,v:""});items()}
