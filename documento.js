@@ -34,33 +34,57 @@ st.textContent=[
 ].join("\n");
 document.head.appendChild(st);
 
-function docHTML(q,tipo){
-var os=tipo==="os";
+var SLD={aguardando:"Aguardando",andamento:"Em andamento",pronta:"Pronta para retirada",entregue:"Entregue"};
+
+function cab(titulo,numero,sub){
+var logo=window.LOGO?"<img src=\""+window.LOGO+"\" alt=\"\">":"";
+return "<div class=\"d-head\"><div class=\"d-brand\">"+logo+"<div><b>"+NOME+"</b><span>Oficina de motos</span><span>WhatsApp "+FONE+"</span></div></div><div class=\"d-title\"><h1>"+titulo+"</h1><div class=\"n\">"+numero+"</div>"+sub+"</div></div>";
+}
+function partes(q){
+var h="<div class=\"d-grid\"><div class=\"d-box\"><h3>Cliente</h3><p><b>"+esc(q.cliente)+"</b></p>"+(q.tel?"<p>Tel.: "+esc(q.tel)+"</p>":"")+"</div>";
+h+="<div class=\"d-box\"><h3>Veículo</h3><p><b>"+esc(q.moto)+"</b></p>"+(q.placa?"<p>Placa: "+esc(q.placa)+"</p>":"")+(q.km?"<p>Km: "+esc(q.km)+"</p>":"")+"</div></div>";
+return h;
+}
+
+function htmlOrc(q){
+var comp=q.tipo==="complementar",o=comp&&q.osId?osById(q.osId):null;
 var its=(q.itens||[]).filter(function(i){return String(i.d).trim()||num(i.v)});
 var sub=0;
 var rows=its.map(function(i){var a=num(i.q)||1,b=num(i.v);sub+=a*b;return "<tr><td>"+esc(i.t)+"</td><td>"+esc(i.d)+"</td><td class=\"r\">"+a+"</td><td class=\"r\">"+brl(b)+"</td><td class=\"r\">"+brl(a*b)+"</td></tr>"}).join("");
 if(!rows)rows="<tr><td colspan=\"5\" style=\"text-align:center;color:#4a5878\">Nenhum item informado</td></tr>";
 var d=num(q.desc),total=Math.max(0,sub-d);
-var data=new Date((os&&q.aprov)?q.aprov:(q.data||Date.now())).toLocaleDateString("pt-BR");
-var titulo=os?"ORDEM DE SERVIÇO":"ORÇAMENTO";
-var numero=q.id?"Nº "+q.id:"Rascunho";
-var logo=window.LOGO?"<img src=\""+window.LOGO+"\" alt=\"\">":"";
-var h="<div class=\"d-head\"><div class=\"d-brand\">"+logo+"<div><b>"+NOME+"</b><span>Oficina de motos</span><span>WhatsApp "+FONE+"</span></div></div>";
-h+="<div class=\"d-title\"><h1>"+titulo+"</h1><div class=\"n\">"+numero+"</div><div class=\"dt\">"+data+"</div></div></div>";
-h+="<div class=\"d-grid\"><div class=\"d-box\"><h3>Cliente</h3><p><b>"+esc(q.cliente)+"</b></p>"+(q.tel?"<p>Tel.: "+esc(q.tel)+"</p>":"")+"</div>";
-h+="<div class=\"d-box\"><h3>Veículo</h3><p><b>"+esc(q.moto)+"</b></p>"+(q.placa?"<p>Placa: "+esc(q.placa)+"</p>":"")+(q.km?"<p>Km: "+esc(q.km)+"</p>":"")+"</div></div>";
+var sb2="<div class=\"dt\">"+dt(q.data||new Date().toISOString())+"</div>"+(q.status==="aprovado"&&q.aprov?"<div class=\"dt\">Aprovado em "+dt(q.aprov)+"</div>":"");
+var h=cab(comp?"ORÇAMENTO COMPLEMENTAR":"ORÇAMENTO",q.id?oc(q.id):"Rascunho",sb2);
+if(comp&&o)h+="<div class=\"d-note\" style=\"border-top:0;margin-top:10px;padding-top:0\">Complementar à <b>"+on(o.id)+"</b> · orçamento original <b>"+oc(o.orc)+"</b></div>";
+h+=partes(q);
 if(q.problema)h+="<div class=\"d-box\" style=\"margin-bottom:14px\"><h3>Problema relatado</h3><p>"+esc(q.problema)+"</p></div>";
 h+="<table class=\"d-t\"><thead><tr><th>Tipo</th><th>Descrição</th><th class=\"r\">Qtd</th><th class=\"r\">Valor unit.</th><th class=\"r\">Total</th></tr></thead><tbody>"+rows+"</tbody></table>";
 h+="<div class=\"d-tot\">"+(d?"<div><span>Subtotal</span><span>"+brl(sub)+"</span></div><div><span>Desconto</span><span>− "+brl(d)+"</span></div>":"")+"<div class=\"g\"><span>TOTAL</span><span>"+brl(total)+"</span></div></div>";
-if(os&&q.obs)h+="<div class=\"d-note\"><b>Observações:</b> "+esc(q.obs)+"</div>";
-h+="<div class=\"d-note\">"+(os?"Documento de acompanhamento do serviço.":"Orçamento válido por 7 dias. Os valores podem ser revistos caso sejam identificadas outras necessidades durante o serviço.")+"</div>";
+h+="<div class=\"d-note\">Orçamento válido por 7 dias. Os valores podem ser revistos caso sejam identificadas outras necessidades durante o serviço.</div>";
 h+="<div class=\"d-sign\"><div>Assinatura do cliente</div><div>"+NOME+"</div></div>";
-return {html:h,nome:titulo.charAt(0)+titulo.slice(1).toLowerCase()+" "+(q.id||"")+" - "+(q.cliente||"")};
+return {html:h,nome:"Orcamento "+(q.id?oc(q.id):"")+" - "+(q.cliente||"")};
 }
 
-function abrir(q,tipo){
+function htmlOs(o){
+var orig=qById(o.orc),cs=comps(o);
+var h=cab("ORDEM DE SERVIÇO",on(o.id),"<div class=\"dt\">Aberta em "+dt(o.data)+"</div><div class=\"dt\">Situação: "+esc(SLD[o.status]||o.status)+"</div>");
+h+=partes(o);
+h+="<div class=\"d-box\" style=\"margin-bottom:14px\"><h3>Origem</h3><p>Orçamento <b>"+oc(o.orc)+"</b> · aprovado em <b>"+dt(o.data)+"</b></p>";
+if(cs.length){h+="<p>Complementares: "+cs.map(function(c){return "<b>"+oc(c.id)+"</b> ("+esc(c.status)+(c.status==="aprovado"&&c.aprov?" em "+dt(c.aprov):"")+")"}).join(" · ")+"</p>"}
+h+="</div>";
+if(o.problema)h+="<div class=\"d-box\" style=\"margin-bottom:14px\"><h3>Problema relatado</h3><p>"+esc(o.problema)+"</p></div>";
+var rows=(o.itens||[]).map(function(i){return "<tr><td>"+esc(i.t)+"</td><td>"+esc(i.d)+"</td><td class=\"r\">"+(+i.q||0)+"</td><td class=\"r\">"+oc(i.o)+"</td></tr>"}).join("");
+if(!rows)rows="<tr><td colspan=\"4\" style=\"text-align:center;color:#4a5878\">Nenhum item</td></tr>";
+h+="<table class=\"d-t\"><thead><tr><th>Tipo</th><th>Serviço / peça</th><th class=\"r\">Qtd</th><th class=\"r\">Orçamento</th></tr></thead><tbody>"+rows+"</tbody></table>";
+if(o.obs)h+="<div class=\"d-note\"><b>Observações:</b> "+esc(o.obs)+"</div>";
+h+="<div class=\"d-note\">Documento de acompanhamento do serviço.</div>";
+h+="<div class=\"d-sign\"><div>Assinatura do cliente</div><div>"+NOME+"</div></div>";
+return {html:h,nome:"Ordem de servico "+on(o.id)+" - "+(o.cliente||"")};
+}
+
+window.abrirDoc=function(q,tipo){
 var old=document.getElementById("doc");if(old)old.remove();
-var r=docHTML(q,tipo);
+var r=tipo==="os"?htmlOs(q):htmlOrc(q);
 var el=document.createElement("div");el.id="doc";
 el.innerHTML="<div class=\"doc-bar\"><button class=\"btn pri\" id=\"d-print\">Imprimir / Salvar PDF</button><button class=\"btn\" id=\"d-close\">Fechar</button></div><div class=\"paper\">"+r.html+"</div>";
 document.body.appendChild(el);
@@ -69,17 +93,5 @@ document.getElementById("d-print").onclick=function(){
 var t0=document.title;document.title=r.nome;
 window.addEventListener("afterprint",function f(){document.title=t0;window.removeEventListener("afterprint",f)});
 window.print()};
-}
-
-var e0=window.editor;
-window.editor=function(){return e0().replace("<button class=\"btn\" data-a=\"voltar\">","<button class=\"btn\" data-a=\"imprimir\">Imprimir / PDF</button><button class=\"btn\" data-a=\"voltar\">")};
-var r0=window.render;
-window.render=function(){r0();
-document.querySelectorAll("a[data-wa=\"os\"]").forEach(function(a){
-var n=a.nextElementSibling;if(n&&n.dataset.a==="imprimir")return;
-var b=document.createElement("button");b.className="btn";b.dataset.a="imprimir";b.dataset.id=a.dataset.id;b.textContent="Imprimir OS";a.parentNode.appendChild(b)})};
-document.addEventListener("click",function(e){
-var b=e.target.closest("[data-a=\"imprimir\"]");if(!b)return;
-if(b.dataset.id){var q=S.q.filter(function(x){return x.id==b.dataset.id})[0];if(q)abrir(q,"os")}
-else if(draft)abrir(draft,"orc")});
+};
 })();
