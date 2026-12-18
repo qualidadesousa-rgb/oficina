@@ -1,3 +1,4 @@
+var tmr=null,sujo=false,salvando=false;
 var S={q:[],os:[]},tab="home",draft=null,fo="todos",fs="todos",busca="",delAsk=false,ocupado=false;
 var CFG={dev:{url:"https://mgwihycilwtusndicyan.supabase.co",key:"sb_publishable_KqXSVmd9svWm8lXt3KLGOQ_cux1aGNV"},prod:{url:"https://wvmxmbttzhyrckhjgurq.supabase.co",key:"sb_publishable_NQixI9we0tmnsftiAZCkQQ_Lp6LwzuM"}};
 var AMB=window.AMBIENTE==="dev"?"dev":"prod",SB_URL=CFG[AMB].url,SB_KEY=CFG[AMB].key,ME=null,sb=null;
@@ -88,7 +89,7 @@ h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input d
 '<div class="full"><label>Problema relatado</label><textarea data-f="problema">'+esc(d.problema)+'</textarea></div></div>'+
 '<h3 style="margin:16px 0 8px">Itens</h3><div id="its"></div>'+(lock?'':'<button class="btn" data-a="additem">+ Adicionar item</button>')+
 '<div class="g" style="margin-top:12px"><div><label>Desconto (R$)</label><input data-f="desc" inputmode="decimal" value="'+esc(d.desc)+'"></div></div>'+
-'<div class="tot">Total: <span id="tot"></span></div><div class="msg" id="msg"></div>'+
+'<div class="tot">Total: <span id="tot"></span></div><div class="msg" id="msg"></div><div class="mu" id="auto"></div>'+
 '<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="assinar">Coletar assinatura</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button>'+(d.id&&d.token&&d.status==="aberto"?'<button class="btn" data-a="copiarlink">Copiar link de aprovação</button>':'')+'<a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
 return h}
 function items(){
@@ -110,6 +111,7 @@ var t={aguardando:"foi recebida e está aguardando atendimento",andamento:"está
 s="Olá, "+nome+"! Sobre a "+on(q.id)+" da sua moto "+m+": ela "+t[q.status]+"."+(q.obs?"\n\n"+q.obs:"")}
 return "https://wa.me/"+fone(q.tel)+"?text="+encodeURIComponent(s)}
 async function gravar(){
+clearTimeout(tmr);while(salvando)await esperar(100);sujo=false;
 var d=draft;
 if(!d.cliente.trim()||!d.moto.trim()){document.getElementById("msg").textContent="Preencha pelo menos o cliente e a moto.";return false}
 d.itens=d.itens.filter(function(i){return i.d.trim()||num(i.v)});
@@ -157,6 +159,7 @@ document.addEventListener("input",function(e){
 var t=e.target;
 if(t.id==="busca"){busca=t.value;var p=t.selectionStart;render();var b=document.getElementById("busca");b.focus();b.setSelectionRange(p,p);return}
 if(!draft)return;
+if(!ro()&&(t.dataset.f||t.dataset.i))agendar();
 if(t.dataset.f){draft[t.dataset.f]=t.value;if(t.dataset.f==="desc")calc()}
 else if(t.dataset.i){draft.itens[t.dataset.i][t.dataset.k]=t.value;calc();
 var q=draft.itens;draft.itens=q.map(function(i){return {t:i.t,d:i.d,q:num(i.q),v:num(i.v)}});var s=draft.itens;draft.itens=q;
@@ -193,6 +196,22 @@ document.getElementById("slim").onclick=function(){cx.clearRect(0,0,cv.width,cv.
 document.getElementById("scan").onclick=fecharModal;
 document.getElementById("sok").onclick=function(){if(pts<12){document.getElementById("sm").textContent="Peça ao cliente para assinar no quadro.";return}var img=cv.toDataURL("image/png");fecharModal();aprovar("assinatura_tablet","",img)};
 document.getElementById("srec").onclick=function(){fecharModal();draft.status="recusado";gravar().then(function(ok){if(ok){draft=null;render()}else{draft.status="aberto"}})}}
+function agendar(){sujo=true;clearTimeout(tmr);tmr=setTimeout(autoSalvar,1200)}
+function esperar(ms){return new Promise(function(r){setTimeout(r,ms)})}
+async function flush(){clearTimeout(tmr);await autoSalvar()}
+async function autoSalvar(){
+while(salvando)await esperar(100);
+if(!draft||!sujo||ro())return;
+var d=JSON.parse(JSON.stringify(draft));
+if(!d.cliente.trim()||!d.moto.trim())return;
+d.itens=d.itens.filter(function(i){return String(i.d).trim()||num(i.v)});
+if(!d.id&&!d.itens.some(function(i){return String(i.d).trim()}))return;
+d.itens.forEach(function(i){i.q=num(i.q)||1;i.v=num(i.v)});d.desc=num(d.desc);
+sujo=false;salvando=true;
+try{var ok=await persist(d);
+if(ok){if(draft&&!draft.id&&d.id)draft.id=d.id;var a=document.getElementById("auto");if(a)a.textContent="Salvo automaticamente às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}
+else{sujo=true}}
+finally{salvando=false}}
 async function aprovar(forma,obs,assin){
 if(ocupado)return;
 ocupado=true;
@@ -209,7 +228,7 @@ document.addEventListener("click",function(e){
 var w=e.target.closest("[data-wa]");if(w){var q0=w.dataset.wa==="orc"?draft:osById(w.dataset.id);w.href=wa(q0,w.dataset.wa);return}
 var t=e.target.closest("[data-a],[data-tab]");if(!t)return;
 if(t.tagName==="A")e.preventDefault();
-if(t.dataset.tab){tab=t.dataset.tab;draft=null;busca="";render();return}
+if(t.dataset.tab){flush().then(function(){tab=t.dataset.tab;draft=null;busca="";render()});return}
 var a=t.dataset.a;
 if(a==="novo"){draft=novo();delAsk=false;render()}
 else if(a==="abrir"){var q=qById(t.dataset.id);if(!q)return;draft=JSON.parse(JSON.stringify(q));delAsk=false;render();window.scrollTo(0,0);
@@ -223,8 +242,8 @@ else if(a==="copiarlink"){var lk=linkOrc(draft);if(navigator.clipboard&&navigato
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
 else if(a==="additem"){draft.itens.push({t:"Serviço",d:"",q:1,v:""});items()}
-else if(a==="rmitem"){draft.itens.splice(+t.dataset.n,1);if(!draft.itens.length)draft.itens.push({t:"Serviço",d:"",q:1,v:""});items();calc()}
-else if(a==="voltar"){draft=null;render()}
+else if(a==="rmitem"){draft.itens.splice(+t.dataset.n,1);if(!draft.itens.length)draft.itens.push({t:"Serviço",d:"",q:1,v:""});items();calc();agendar()}
+else if(a==="voltar"){flush().then(function(){draft=null;render()})}
 else if(a==="salvar"){gravar().then(function(ok){if(ok){draft=null;render()}})}
 else if(a==="aprovar"){abrirAprov()}
 else if(a==="recusar"){draft.status="recusado";gravar().then(function(ok){if(ok){draft=null;render()}else{draft.status="aberto"}})}
