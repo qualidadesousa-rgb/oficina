@@ -28,6 +28,7 @@ st.textContent=[
 ".d-tot .g{background:#2457e6;color:#fff;font-size:16px;font-weight:700;border-radius:6px;margin-top:4px;padding:8px 9px}",
 ".d-note{margin-top:16px;font-size:11.5px;color:#4a5878;border-top:1px dashed #cfd6e4;padding-top:8px}",
 ".d-sign{display:flex;gap:20mm;margin-top:22mm}",
+".d-ass{display:block;height:16mm;margin:-17mm auto 1mm}",
 ".d-sign div{flex:1;border-top:1px solid #14213d;text-align:center;padding-top:4px;font-size:11px;color:#4a5878}",
 "@page{size:A4;margin:0}",
 "@media print{body{background:#fff!important}body>*:not(#doc){display:none!important}#doc{position:static;overflow:visible;background:#fff}.doc-bar{display:none}.paper{margin:0;box-shadow:none;width:auto;max-width:none;min-height:0}}"
@@ -46,6 +47,15 @@ h+="<div class=\"d-box\"><h3>Veículo</h3><p><b>"+esc(q.moto)+"</b></p>"+(q.plac
 return h;
 }
 
+function aprovTxt(q){
+if(!q||q.status!=="aprovado"||!q.forma)return "";
+return "Aprovação: <b>"+esc(FORMA[q.forma]||q.forma)+"</b> em "+dth(q.aprov)+(q.forma!=="assinatura_tablet"&&q.por?" · registrado por "+esc(q.por):"")+(q.aobs?" · "+esc(q.aobs):"");
+}
+function assinar(q,rotulo){
+var img=q&&q.assin?"<img class=\"d-ass\" src=\""+esc(q.assin)+"\" alt=\"\">":"";
+return "<div class=\"d-sign\"><div>"+img+rotulo+"</div><div>"+NOME+"</div></div>";
+}
+
 function htmlOrc(q){
 var comp=q.tipo==="complementar",o=comp&&q.osId?osById(q.osId):null;
 var its=(q.itens||[]).filter(function(i){return String(i.d).trim()||num(i.v)});
@@ -53,7 +63,7 @@ var sub=0;
 var rows=its.map(function(i){var a=num(i.q)||1,b=num(i.v);sub+=a*b;return "<tr><td>"+esc(i.t)+"</td><td>"+esc(i.d)+"</td><td class=\"r\">"+a+"</td><td class=\"r\">"+brl(b)+"</td><td class=\"r\">"+brl(a*b)+"</td></tr>"}).join("");
 if(!rows)rows="<tr><td colspan=\"5\" style=\"text-align:center;color:#4a5878\">Nenhum item informado</td></tr>";
 var d=num(q.desc),total=Math.max(0,sub-d);
-var sb2="<div class=\"dt\">"+dt(q.data||new Date().toISOString())+"</div>"+(q.status==="aprovado"&&q.aprov?"<div class=\"dt\">Aprovado em "+dt(q.aprov)+"</div>":"");
+var sb2="<div class=\"dt\">"+dt(q.data||new Date().toISOString())+"</div>"+(q.status==="aprovado"&&q.aprov?"<div class=\"dt\">Aprovado em "+dth(q.aprov)+"</div>":"");
 var h=cab(comp?"ORÇAMENTO COMPLEMENTAR":"ORÇAMENTO",q.id?oc(q.id):"Rascunho",sb2);
 if(comp&&o)h+="<div class=\"d-note\" style=\"border-top:0;margin-top:10px;padding-top:0\">Complementar à <b>"+on(o.id)+"</b> · orçamento original <b>"+oc(o.orc)+"</b></div>";
 h+=partes(q);
@@ -61,7 +71,8 @@ if(q.problema)h+="<div class=\"d-box\" style=\"margin-bottom:14px\"><h3>Problema
 h+="<table class=\"d-t\"><thead><tr><th>Tipo</th><th>Descrição</th><th class=\"r\">Qtd</th><th class=\"r\">Valor unit.</th><th class=\"r\">Total</th></tr></thead><tbody>"+rows+"</tbody></table>";
 h+="<div class=\"d-tot\">"+(d?"<div><span>Subtotal</span><span>"+brl(sub)+"</span></div><div><span>Desconto</span><span>− "+brl(d)+"</span></div>":"")+"<div class=\"g\"><span>TOTAL</span><span>"+brl(total)+"</span></div></div>";
 h+="<div class=\"d-note\">Orçamento válido por 7 dias. Os valores podem ser revistos caso sejam identificadas outras necessidades durante o serviço.</div>";
-h+="<div class=\"d-sign\"><div>Assinatura do cliente</div><div>"+NOME+"</div></div>";
+if(aprovTxt(q))h+="<div class=\"d-note\" style=\"margin-top:8px;border-top:0;padding-top:0\">"+aprovTxt(q)+"</div>";
+h+=assinar(q,"Assinatura do cliente");
 return {html:h,nome:"Orcamento "+(q.id?oc(q.id):"")+" - "+(q.cliente||"")};
 }
 
@@ -70,6 +81,7 @@ var orig=qById(o.orc),cs=comps(o);
 var h=cab("ORDEM DE SERVIÇO",on(o.id),"<div class=\"dt\">Aberta em "+dt(o.data)+"</div><div class=\"dt\">Situação: "+esc(SLD[o.status]||o.status)+"</div>");
 h+=partes(o);
 h+="<div class=\"d-box\" style=\"margin-bottom:14px\"><h3>Origem</h3><p>Orçamento <b>"+oc(o.orc)+"</b> · aprovado em <b>"+dt(o.data)+"</b></p>";
+if(aprovTxt(orig))h+="<p>"+aprovTxt(orig)+"</p>";
 if(cs.length){h+="<p>Complementares: "+cs.map(function(c){return "<b>"+oc(c.id)+"</b> ("+esc(c.status)+(c.status==="aprovado"&&c.aprov?" em "+dt(c.aprov):"")+")"}).join(" · ")+"</p>"}
 h+="</div>";
 if(o.problema)h+="<div class=\"d-box\" style=\"margin-bottom:14px\"><h3>Problema relatado</h3><p>"+esc(o.problema)+"</p></div>";
@@ -78,7 +90,7 @@ if(!rows)rows="<tr><td colspan=\"4\" style=\"text-align:center;color:#4a5878\">N
 h+="<table class=\"d-t\"><thead><tr><th>Tipo</th><th>Serviço / peça</th><th class=\"r\">Qtd</th><th class=\"r\">Orçamento</th></tr></thead><tbody>"+rows+"</tbody></table>";
 if(o.obs)h+="<div class=\"d-note\"><b>Observações:</b> "+esc(o.obs)+"</div>";
 h+="<div class=\"d-note\">Documento de acompanhamento do serviço.</div>";
-h+="<div class=\"d-sign\"><div>Assinatura do cliente</div><div>"+NOME+"</div></div>";
+h+=assinar(orig,"Assinatura do cliente"+(orig&&orig.assin?" (aprovação do "+oc(orig.id)+")":""));
 return {html:h,nome:"Ordem de servico "+on(o.id)+" - "+(o.cliente||"")};
 }
 
