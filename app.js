@@ -18,6 +18,11 @@ function comps(o){return S.q.filter(function(x){return x.osId==o.id&&x.tipo==="c
 function osTotal(o){var s=0;S.q.forEach(function(q){if(q.osId==o.id&&q.status==="aprovado")s+=tot(q)});return s}
 function novo(){return {id:0,tipo:"original",osId:null,cliente:"",tel:"",moto:"",placa:"",km:"",problema:"",itens:[{t:"Serviço",d:"",q:1,v:""}],desc:"",status:"aberto",data:new Date().toISOString()}}
 var SL={aguardando:"Aguardando",andamento:"Em andamento",pronta:"Pronta p/ retirada",entregue:"Entregue"};
+var FORMA={assinatura_tablet:"Assinatura no tablet",oficina_verbal:"Verbal / telefone",oficina_whatsapp:"WhatsApp",oficina_balcao:"Balcão (pessoalmente)"};
+var COLS="id,tipo,os_id,cliente,telefone,moto,placa,km,problema,desconto,status,observacoes,criado_em,aprovado_em,aprovacao_forma,aprovacao_obs,aprovado_por_nome,valor_aprovado,orcamento_itens(*)";
+var ASS={};
+async function getAss(id){if(ASS[id])return ASS[id];var r=await sb.from("orcamentos").select("assinatura").eq("id",id).single();if(!r.error&&r.data&&r.data.assinatura)ASS[id]=r.data.assinatura;return ASS[id]||""}
+var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}";document.head.appendChild(ms);
 function hitQ(q){var b=busca.toLowerCase();return !b||(q.cliente+" "+q.placa+" "+q.moto+" "+oc(q.id)+" "+q.id).toLowerCase().indexOf(b)>-1}
 function hitO(o){var b=busca.toLowerCase();return !b||(o.cliente+" "+o.placa+" "+o.moto+" "+on(o.id)+" "+oc(o.orc)).toLowerCase().indexOf(b)>-1}
 function ro(){return !!(draft&&draft.id&&draft.status!=="aberto")}
@@ -76,14 +81,14 @@ function editor(){
 var d=draft,comp=d.tipo==="complementar",o=comp&&d.osId?osById(d.osId):null,lock=ro();
 var h='<div class="card"><div class="row"><h1>'+(d.id?(comp?"Orçamento complementar ":"Orçamento ")+oc(d.id):(comp?"Novo orçamento complementar":"Novo orçamento"))+'</h1>'+(d.id?'<span class="badge b-'+d.status+'">'+d.status+'</span>':'')+'</div>';
 if(comp&&o)h+='<p class="mu" style="margin:8px 0 0">Complementar à <b>'+on(o.id)+'</b> · orçamento original '+oc(o.orc)+'</p>';
-if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dt(d.aprov)+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button></div>';
+if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dth(d.aprov)+(d.forma?' · '+FORMA[d.forma]:'')+(d.forma&&d.forma!=="assinatura_tablet"&&d.por?' · registrado por '+esc(d.por):'')+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button>'+(d.aobs?'<div class="mu">Obs.: '+esc(d.aobs)+'</div>':'')+(d.assin?'<div><img alt="Assinatura" src="'+esc(d.assin)+'" style="height:60px;background:#fff;border-radius:6px;margin-top:8px"></div>':'')+'</div>';
 h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input data-f="cliente" value="'+esc(d.cliente)+'"></div><div><label>Telefone</label><input data-f="tel" inputmode="tel" value="'+esc(d.tel)+'"></div>'+
 '<div><label>Moto (modelo/ano) *</label><input data-f="moto" value="'+esc(d.moto)+'"></div><div class="g3 g" style="gap:10px;padding:0"><div><label>Placa</label><input data-f="placa" value="'+esc(d.placa)+'"></div><div><label>Km</label><input data-f="km" inputmode="numeric" value="'+esc(d.km)+'"></div></div>'+
 '<div class="full"><label>Problema relatado</label><textarea data-f="problema">'+esc(d.problema)+'</textarea></div></div>'+
 '<h3 style="margin:16px 0 8px">Itens</h3><div id="its"></div>'+(lock?'':'<button class="btn" data-a="additem">+ Adicionar item</button>')+
 '<div class="g" style="margin-top:12px"><div><label>Desconto (R$)</label><input data-f="desc" inputmode="decimal" value="'+esc(d.desc)+'"></div></div>'+
 '<div class="tot">Total: <span id="tot"></span></div><div class="msg" id="msg"></div>'+
-'<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar orçamento</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button><a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
+'<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="assinar">Coletar assinatura</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button><a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
 return h}
 function items(){
 var c=document.getElementById("its");if(!c)return;var h="",lock=ro();
@@ -118,10 +123,10 @@ e=(await sb.from("orcamento_itens").delete().eq("orcamento_id",id)).error;if(e)r
 if(d.itens.length){e=(await sb.from("orcamento_itens").insert(d.itens.map(function(i){return {orcamento_id:id,tipo:i.t,descricao:i.d,quantidade:i.q,valor_unitario:i.v}}))).error;if(e)return fail(e)}
 await load();return true}
 function fail(e){var m=document.getElementById("msg");if(m)m.textContent="Erro ao salvar: "+e.message;toast("Erro: "+e.message);return false}
-function fromDb(r){return {id:r.id,tipo:r.tipo||"original",osId:r.os_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",desc:+r.desconto||0,status:r.status,obs:r.observacoes||"",data:r.criado_em,aprov:r.aprovado_em,itens:(r.orcamento_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,v:+i.valor_unitario}})}}
+function fromDb(r){return {id:r.id,tipo:r.tipo||"original",osId:r.os_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",desc:+r.desconto||0,status:r.status,obs:r.observacoes||"",data:r.criado_em,aprov:r.aprovado_em,forma:r.aprovacao_forma||"",por:r.aprovado_por_nome||"",aobs:r.aprovacao_obs||"",assin:ASS[r.id]||"",itens:(r.orcamento_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,v:+i.valor_unitario}})}}
 function fromOs(r){return {id:r.id,orc:r.orcamento_origem_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",status:r.status,obs:r.observacoes||"",data:r.criado_em,itens:(r.os_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,o:i.orcamento_id}}),hist:(r.os_historico||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(x){return {ev:x.evento,st:x.status,em:x.em}})}}
 async function load(){
-var r=await sb.from("orcamentos").select("*, orcamento_itens(*)").order("id");
+var r=await sb.from("orcamentos").select(COLS).order("id");
 if(r.error){toast("Erro ao carregar: "+r.error.message);return}
 var r2=await sb.from("ordens_servico").select("*, os_itens(*), os_historico(*)").order("id");
 if(r2.error){toast("Erro ao carregar OS: "+r2.error.message);return}
@@ -158,15 +163,42 @@ document.addEventListener("change",function(e){
 var t=e.target;
 if(t.dataset.os){sb.from("ordens_servico").update({status:t.value}).eq("id",t.dataset.os).select("id").then(function(r){if(r.error||!r.data.length){toast("Não foi possível atualizar o status.")}else{load().then(render)}})}
 if(t.dataset.obs){sb.from("ordens_servico").update({observacoes:t.value||null}).eq("id",t.dataset.obs).select("id").then(function(r){if(r.error||!r.data.length){toast("Não foi possível salvar a observação.")}else{var o=osById(t.dataset.obs);if(o)o.obs=t.value}})}});
-async function aprovar(){
+function fecharModal(){var m=document.getElementById("modal");if(m)m.remove()}
+function abrirModal(html){fecharModal();var m=document.createElement("div");m.id="modal";m.innerHTML='<div class="box">'+html+'</div>';document.body.appendChild(m);return m}
+function podeAprovar(){var m=document.getElementById("msg");
+if(!draft.cliente.trim()||!draft.moto.trim()){m.textContent="Preencha pelo menos o cliente e a moto.";return false}
+if(!draft.itens.some(function(i){return String(i.d).trim()})){m.textContent="Adicione pelo menos um item antes de aprovar.";return false}
+m.textContent="";return true}
+function abrirAprov(){
+if(!podeAprovar())return;
+abrirModal('<h2 style="margin:0 0 6px">Como o cliente aprovou?</h2><p class="mu" style="margin:0 0 12px">Fica registrado no orçamento e na OS, com seu nome, data e hora.</p><label>Forma</label><select id="mf"><option value="oficina_verbal">Verbal / telefone</option><option value="oficina_whatsapp">WhatsApp</option><option value="oficina_balcao">Balcão (pessoalmente)</option></select><label style="margin-top:10px">Observação (opcional)</label><input id="mo" placeholder="Ex.: aprovou por telefone às 14h"><div class="acts" style="margin-top:14px"><button class="btn ok" id="mok">Confirmar aprovação</button><button class="btn" id="mcan">Cancelar</button></div>');
+document.getElementById("mcan").onclick=fecharModal;
+document.getElementById("mok").onclick=function(){var f=document.getElementById("mf").value,o=document.getElementById("mo").value.trim();fecharModal();aprovar(f,o,null)}}
+function abrirAssinatura(){
+if(!podeAprovar())return;
+var itens=draft.itens.filter(function(i){return String(i.d).trim()||num(i.v)}),sum=0,rows="";
+itens.forEach(function(i){var a=num(i.q)||1,b=num(i.v);sum+=a*b;rows+='<tr><td>'+esc(i.d)+' ('+a+'×)</td><td style="text-align:right">'+brl(a*b)+'</td></tr>'});
+if(num(draft.desc))rows+='<tr><td>Desconto</td><td style="text-align:right">− '+brl(num(draft.desc))+'</td></tr>';
+var total=Math.max(0,sum-num(draft.desc));
+abrirModal('<h2 style="margin:0">Aprovação do orçamento</h2><p style="margin:4px 0 10px"><b>'+esc(draft.cliente)+'</b> · '+esc(draft.moto)+(draft.placa?" · "+esc(draft.placa):"")+'</p><table>'+rows+'<tr><td><b>Total</b></td><td style="text-align:right"><b>'+brl(total)+'</b></td></tr></table><p style="margin:12px 0 6px;font-size:13px">Assine abaixo para aprovar este orçamento.</p><canvas id="sg" width="800" height="300"></canvas><div class="msg" id="sm"></div><div class="acts" style="margin-top:12px"><button class="btn ok" id="sok">Aprovar e assinar</button><button class="btn" id="slim">Limpar</button><button class="btn er" id="srec">Recusar</button><button class="btn" id="scan">Cancelar</button></div>');
+var cv=document.getElementById("sg"),cx=cv.getContext("2d"),des=false,pts=0,ult=null;
+cx.lineWidth=4;cx.lineCap="round";cx.lineJoin="round";cx.strokeStyle="#14213d";
+function pos(e){var r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}}
+cv.onpointerdown=function(e){e.preventDefault();des=true;ult=pos(e);cx.beginPath();cx.moveTo(ult.x,ult.y);cx.lineTo(ult.x+.1,ult.y+.1);cx.stroke();pts++;try{cv.setPointerCapture(e.pointerId)}catch(x){}};
+cv.onpointermove=function(e){if(!des)return;e.preventDefault();var p=pos(e);cx.beginPath();cx.moveTo(ult.x,ult.y);cx.lineTo(p.x,p.y);cx.stroke();ult=p;pts++};
+cv.onpointerup=cv.onpointercancel=function(){des=false};
+document.getElementById("slim").onclick=function(){cx.clearRect(0,0,cv.width,cv.height);pts=0;document.getElementById("sm").textContent=""};
+document.getElementById("scan").onclick=fecharModal;
+document.getElementById("sok").onclick=function(){if(pts<12){document.getElementById("sm").textContent="Peça ao cliente para assinar no quadro.";return}var img=cv.toDataURL("image/png");fecharModal();aprovar("assinatura_tablet","",img)};
+document.getElementById("srec").onclick=function(){fecharModal();draft.status="recusado";gravar().then(function(ok){if(ok){draft=null;render()}else{draft.status="aberto"}})}}
+async function aprovar(forma,obs,assin){
 if(ocupado)return;
-var m=document.getElementById("msg");
-if(!draft.itens.some(function(i){return String(i.d).trim()})){m.textContent="Adicione pelo menos um item antes de aprovar.";return}
 ocupado=true;
 try{
 var ok=await gravar();if(!ok)return;
-var r=await sb.rpc("aprovar_orcamento",{p_id:draft.id});
+var r=await sb.rpc("aprovar_orcamento",{p_id:draft.id,p_forma:forma||"oficina_balcao",p_obs:obs||null,p_assinatura:assin||null});
 if(r.error){toast("Erro ao aprovar: "+r.error.message);return}
+if(assin)ASS[draft.id]=assin;
 await load();
 var q=qById(draft.id);draft=q?JSON.parse(JSON.stringify(q)):null;
 toast(on(r.data)+(q&&q.tipo==="complementar"?": itens adicionados.":" gerada a partir do "+oc(q.id)+"."));
@@ -175,21 +207,23 @@ document.addEventListener("click",function(e){
 var w=e.target.closest("[data-wa]");if(w){var q0=w.dataset.wa==="orc"?draft:osById(w.dataset.id);w.href=wa(q0,w.dataset.wa);return}
 var t=e.target.closest("[data-a],[data-tab]");if(!t)return;
 if(t.tagName==="A")e.preventDefault();
-if(t.dataset.tab){tab=t.dataset.tab;draft=null;render();return}
+if(t.dataset.tab){tab=t.dataset.tab;draft=null;busca="";render();return}
 var a=t.dataset.a;
 if(a==="novo"){draft=novo();delAsk=false;render()}
-else if(a==="abrir"){var q=qById(t.dataset.id);if(!q)return;draft=JSON.parse(JSON.stringify(q));delAsk=false;render();window.scrollTo(0,0)}
+else if(a==="abrir"){var q=qById(t.dataset.id);if(!q)return;draft=JSON.parse(JSON.stringify(q));delAsk=false;render();window.scrollTo(0,0);
+if(q.forma==="assinatura_tablet"&&!q.assin){getAss(q.id).then(function(s){if(s&&draft&&draft.id===q.id){draft.assin=s;q.assin=s;render()}})}}
 else if(a==="verOS"){var o1=osById(t.dataset.id);draft=null;tab="os";fs="todos";busca=o1?on(o1.id):"";render();window.scrollTo(0,0)}
 else if(a==="compl"){var o=osById(t.dataset.id);if(!o)return;draft=novo();draft.tipo="complementar";draft.osId=o.id;draft.cliente=o.cliente;draft.tel=o.tel;draft.moto=o.moto;draft.placa=o.placa;draft.km=o.km;delAsk=false;render();window.scrollTo(0,0)}
 else if(a==="imprimir"){if(window.abrirDoc)window.abrirDoc(draft,"orc")}
-else if(a==="imprimirOS"){var o2=osById(t.dataset.id);if(o2&&window.abrirDoc)window.abrirDoc(o2,"os")}
+else if(a==="imprimirOS"){var o2=osById(t.dataset.id);if(o2&&window.abrirDoc){var og=qById(o2.orc);(og&&og.forma==="assinatura_tablet"?getAss(og.id):Promise.resolve()).then(function(){window.abrirDoc(o2,"os")})}}
+else if(a==="assinar"){abrirAssinatura()}
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
 else if(a==="additem"){draft.itens.push({t:"Serviço",d:"",q:1,v:""});items()}
 else if(a==="rmitem"){draft.itens.splice(+t.dataset.n,1);if(!draft.itens.length)draft.itens.push({t:"Serviço",d:"",q:1,v:""});items();calc()}
 else if(a==="voltar"){draft=null;render()}
 else if(a==="salvar"){gravar().then(function(ok){if(ok){draft=null;render()}})}
-else if(a==="aprovar"){aprovar()}
+else if(a==="aprovar"){abrirAprov()}
 else if(a==="recusar"){draft.status="recusado";gravar().then(function(ok){if(ok){draft=null;render()}else{draft.status="aberto"}})}
 else if(a==="reabrir"){draft.status="aberto";gravar().then(function(ok){if(ok)render()})}
 else if(a==="excluir"){if(!delAsk){delAsk=true;render();return}sb.from("orcamentos").delete().eq("id",draft.id).select("id").then(function(r){delAsk=false;if(r.error&&r.error.code==="23503"){toast("Este orçamento já está ligado a uma OS e não pode ser excluído.");render();return}if(r.error||!r.data.length){toast("Sem permissão para excluir este orçamento.");render();return}draft=null;load().then(render)})}});
