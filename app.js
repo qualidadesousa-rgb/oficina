@@ -21,8 +21,6 @@ function novo(){return {id:0,tipo:"original",osId:null,cliente:"",tel:"",moto:""
 var SL={aguardando:"Aguardando",andamento:"Em andamento",pronta:"Pronta p/ retirada",entregue:"Entregue"};
 var FORMA={assinatura_tablet:"Assinatura no tablet",oficina_verbal:"Verbal / telefone",oficina_whatsapp:"WhatsApp",oficina_balcao:"Balcão (pessoalmente)",cliente_link:"Link de aprovação (cliente)"};
 var COLS="id,tipo,os_id,cliente,telefone,moto,placa,km,problema,desconto,status,observacoes,criado_em,aprovado_em,aprovacao_forma,aprovacao_obs,aprovado_por_nome,valor_aprovado,token,respondido_em,orcamento_itens(*)";
-var ASS={};
-async function getAss(id){if(ASS[id])return ASS[id];var r=await sb.from("orcamentos").select("assinatura").eq("id",id).single();if(!r.error&&r.data&&r.data.assinatura)ASS[id]=r.data.assinatura;return ASS[id]||""}
 var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}.dd{display:flex;gap:6px;align-items:center}.dd input{flex:1;min-width:0}.mic{padding:7px 11px;white-space:nowrap}.mic.on{background:var(--er);border-color:var(--er);color:#fff}.lbl{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:3px}.lbl label{margin:0}";document.head.appendChild(ms);
 function hitQ(q){var b=busca.toLowerCase();return !b||(q.cliente+" "+q.placa+" "+q.moto+" "+oc(q.id)+" "+q.id).toLowerCase().indexOf(b)>-1}
 function hitO(o){var b=busca.toLowerCase();return !b||(o.cliente+" "+o.placa+" "+o.moto+" "+on(o.id)+" "+oc(o.orc)).toLowerCase().indexOf(b)>-1}
@@ -112,7 +110,7 @@ function editor(){
 var d=draft,comp=d.tipo==="complementar",o=comp&&d.osId?osById(d.osId):null,lock=ro();
 var h='<div class="card"><div class="row"><h1>'+(d.id?(comp?"Orçamento complementar ":"Orçamento ")+oc(d.id):(comp?"Novo orçamento complementar":"Novo orçamento"))+'</h1>'+(d.id?'<span class="badge b-'+d.status+'">'+d.status+'</span>':'')+'</div>';
 if(comp&&o)h+='<p class="mu" style="margin:8px 0 0">Complementar à <b>'+on(o.id)+'</b> · orçamento original '+oc(o.orc)+'</p>';
-if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dth(d.aprov)+(d.forma?' · '+FORMA[d.forma]:'')+(d.forma&&d.forma!=="assinatura_tablet"&&d.forma!=="cliente_link"&&d.por?' · registrado por '+esc(d.por):'')+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button>'+(d.aobs?'<div class="mu">Obs.: '+esc(d.aobs)+'</div>':'')+(d.assin?'<div><img alt="Assinatura" src="'+esc(d.assin)+'" style="height:60px;background:#fff;border-radius:6px;margin-top:8px"></div>':'')+'</div>';
+if(d.status==="aprovado"&&d.osId)h+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(36,87,230,.08)"><span class="mu">Aprovado em '+dth(d.aprov)+(d.forma?' · '+FORMA[d.forma]:'')+(d.forma&&d.forma!=="assinatura_tablet"&&d.forma!=="cliente_link"&&d.por?' · registrado por '+esc(d.por):'')+' · '+(comp?"itens adicionados à ":"gerou a ")+'<b>'+on(d.osId)+'</b></span> <button class="btn" data-a="verOS" data-id="'+d.osId+'">Abrir OS</button>'+(d.aobs?'<div class="mu">Obs.: '+esc(d.aobs)+'</div>':'')+'</div>';
 if(d.status==="recusado"&&d.forma==="cliente_link")h+='<p class="mu" style="margin:10px 0 0">Recusado pelo cliente pelo link em '+dth(d.resp)+'</p>';
 if(!lock)h+='<div style="margin-top:12px"><button class="btn" data-a="lula">🎤 Falar com o Lula</button></div>';
 h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input data-f="cliente" value="'+esc(d.cliente)+'"></div><div><label>Telefone</label><input data-f="tel" inputmode="tel" value="'+esc(d.tel)+'"></div>'+
@@ -121,7 +119,7 @@ h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input d
 '<h3 style="margin:16px 0 8px">Itens</h3><div id="its"></div>'+(lock?'':'<button class="btn" data-a="additem">+ Adicionar item</button>')+
 '<div class="g" style="margin-top:12px"><div><label>Desconto (R$)</label><input data-f="desc" inputmode="decimal" value="'+esc(d.desc)+'"></div></div>'+
 '<div class="tot">Total: <span id="tot"></span></div><div class="msg" id="msg"></div><div class="mu" id="auto"></div>'+
-'<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="assinar">Coletar assinatura</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button>'+(d.id&&d.token&&d.status==="aberto"?'<button class="btn" data-a="copiarlink">Copiar link de aprovação</button>':'')+'<a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
+'<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button>'+'<a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
 return h}
 function items(){
 pararDitado();
@@ -130,14 +128,13 @@ draft.itens.forEach(function(i,n){h+='<div class="it"><select data-i="'+n+'" dat
 c.innerHTML=h}
 function calc(){var e=document.getElementById("tot");if(e)e.textContent=brl(tot(draft))}
 function fone(t){var n=String(t||"").replace(/\D/g,"");if(n&&n.length<=11)n="55"+n;return n}
-function linkOrc(q){return location.href.split("?")[0].split("#")[0].replace(/[^\/]*$/,"")+"a/?t="+q.token}
 function wa(q,tipo){
 var nome=(q.cliente||"").trim().split(" ")[0],m=q.moto+(q.placa?" ("+q.placa+")":""),s;
 if(tipo==="orc"){
 var L=[],sum=0;q.itens.forEach(function(i){var a=num(i.q)||1,b=num(i.v);if(!i.d.trim()&&!b)return;sum+=a*b;L.push("• "+i.d+" ("+a+"×): "+brl(a*b))});
 if(num(q.desc))L.push("Desconto: − "+brl(num(q.desc)));
 var comp=q.tipo==="complementar";
-s="Olá, "+nome+"! Segue o orçamento"+(comp?" complementar":"")+(q.id?" nº "+oc(q.id):"")+(comp&&q.osId?" (referente à "+on(q.osId)+")":"")+" da sua moto "+m+":\n\n"+L.join("\n")+"\n\n*Total: "+brl(Math.max(0,sum-num(q.desc)))+"*\n\n"+(q.token&&q.status==="aberto"?"Para aprovar ou recusar, é só abrir o link (válido por 7 dias):\n"+linkOrc(q):"Ficamos no aguardo da sua aprovação.")
+s="Olá, "+nome+"! Segue o orçamento"+(comp?" complementar":"")+(q.id?" nº "+oc(q.id):"")+(comp&&q.osId?" (referente à "+on(q.osId)+")":"")+" da sua moto "+m+":\n\n"+L.join("\n")+"\n\n*Total: "+brl(Math.max(0,sum-num(q.desc)))+"*\n\n"+"Ficamos no aguardo da sua aprovação."
 }else{
 var t={aguardando:"foi recebida e está aguardando atendimento",andamento:"está em andamento",pronta:"está pronta! Pode vir retirar",entregue:"foi entregue. Obrigado pela preferência!"};
 s="Olá, "+nome+"! Sobre a "+on(q.id)+" da sua moto "+m+": ela "+t[q.status]+"."+(q.obs?"\n\n"+q.obs:"")}
@@ -159,7 +156,7 @@ e=(await sb.from("orcamento_itens").delete().eq("orcamento_id",id)).error;if(e)r
 if(d.itens.length){e=(await sb.from("orcamento_itens").insert(d.itens.map(function(i){return {orcamento_id:id,tipo:i.t,descricao:i.d,quantidade:i.q,valor_unitario:i.v}}))).error;if(e)return fail(e)}
 await load();return true}
 function fail(e){var m=document.getElementById("msg");if(m)m.textContent="Erro ao salvar: "+e.message;toast("Erro: "+e.message);return false}
-function fromDb(r){return {id:r.id,tipo:r.tipo||"original",osId:r.os_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",desc:+r.desconto||0,status:r.status,obs:r.observacoes||"",data:r.criado_em,aprov:r.aprovado_em,forma:r.aprovacao_forma||"",por:r.aprovado_por_nome||"",aobs:r.aprovacao_obs||"",assin:ASS[r.id]||"",token:r.token||"",resp:r.respondido_em,itens:(r.orcamento_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,v:+i.valor_unitario}})}}
+function fromDb(r){return {id:r.id,tipo:r.tipo||"original",osId:r.os_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",desc:+r.desconto||0,status:r.status,obs:r.observacoes||"",data:r.criado_em,aprov:r.aprovado_em,forma:r.aprovacao_forma||"",por:r.aprovado_por_nome||"",aobs:r.aprovacao_obs||"",token:r.token||"",resp:r.respondido_em,itens:(r.orcamento_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,v:+i.valor_unitario}})}}
 function fromOs(r){return {id:r.id,orc:r.orcamento_origem_id,cliente:r.cliente,tel:r.telefone||"",moto:r.moto,placa:r.placa||"",km:r.km||"",problema:r.problema||"",status:r.status,obs:r.observacoes||"",data:r.criado_em,itens:(r.os_itens||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(i){return {t:i.tipo,d:i.descricao,q:+i.quantidade,o:i.orcamento_id}}),hist:(r.os_historico||[]).slice().sort(function(a,b){return a.id-b.id}).map(function(x){return {ev:x.evento,st:x.status,em:x.em}})}}
 async function load(){
 var r=await sb.from("orcamentos").select(COLS).order("id");
@@ -211,23 +208,6 @@ if(!podeAprovar())return;
 abrirModal('<h2 style="margin:0 0 6px">Como o cliente aprovou?</h2><p class="mu" style="margin:0 0 12px">Fica registrado no orçamento e na OS, com seu nome, data e hora.</p><label>Forma</label><select id="mf"><option value="oficina_verbal">Verbal / telefone</option><option value="oficina_whatsapp">WhatsApp</option><option value="oficina_balcao">Balcão (pessoalmente)</option></select><label style="margin-top:10px">Observação (opcional)</label><input id="mo" placeholder="Ex.: aprovou por telefone às 14h"><div class="acts" style="margin-top:14px"><button class="btn ok" id="mok">Confirmar aprovação</button><button class="btn" id="mcan">Cancelar</button></div>');
 document.getElementById("mcan").onclick=fecharModal;
 document.getElementById("mok").onclick=function(){var f=document.getElementById("mf").value,o=document.getElementById("mo").value.trim();fecharModal();aprovar(f,o,null)}}
-function abrirAssinatura(){
-if(!podeAprovar())return;
-var itens=draft.itens.filter(function(i){return String(i.d).trim()||num(i.v)}),sum=0,rows="";
-itens.forEach(function(i){var a=num(i.q)||1,b=num(i.v);sum+=a*b;rows+='<tr><td>'+esc(i.d)+' ('+a+'×)</td><td style="text-align:right">'+brl(a*b)+'</td></tr>'});
-if(num(draft.desc))rows+='<tr><td>Desconto</td><td style="text-align:right">− '+brl(num(draft.desc))+'</td></tr>';
-var total=Math.max(0,sum-num(draft.desc));
-abrirModal('<h2 style="margin:0">Aprovação do orçamento</h2><p style="margin:4px 0 10px"><b>'+esc(draft.cliente)+'</b> · '+esc(draft.moto)+(draft.placa?" · "+esc(draft.placa):"")+'</p><table>'+rows+'<tr><td><b>Total</b></td><td style="text-align:right"><b>'+brl(total)+'</b></td></tr></table><p style="margin:12px 0 6px;font-size:13px">Assine abaixo para aprovar este orçamento.</p><canvas id="sg" width="800" height="300"></canvas><div class="msg" id="sm"></div><div class="acts" style="margin-top:12px"><button class="btn ok" id="sok">Aprovar e assinar</button><button class="btn" id="slim">Limpar</button><button class="btn er" id="srec">Recusar</button><button class="btn" id="scan">Cancelar</button></div>');
-var cv=document.getElementById("sg"),cx=cv.getContext("2d"),des=false,pts=0,ult=null;
-cx.lineWidth=4;cx.lineCap="round";cx.lineJoin="round";cx.strokeStyle="#14213d";
-function pos(e){var r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}}
-cv.onpointerdown=function(e){e.preventDefault();des=true;ult=pos(e);cx.beginPath();cx.moveTo(ult.x,ult.y);cx.lineTo(ult.x+.1,ult.y+.1);cx.stroke();pts++;try{cv.setPointerCapture(e.pointerId)}catch(x){}};
-cv.onpointermove=function(e){if(!des)return;e.preventDefault();var p=pos(e);cx.beginPath();cx.moveTo(ult.x,ult.y);cx.lineTo(p.x,p.y);cx.stroke();ult=p;pts++};
-cv.onpointerup=cv.onpointercancel=function(){des=false};
-document.getElementById("slim").onclick=function(){cx.clearRect(0,0,cv.width,cv.height);pts=0;document.getElementById("sm").textContent=""};
-document.getElementById("scan").onclick=fecharModal;
-document.getElementById("sok").onclick=function(){if(pts<12){document.getElementById("sm").textContent="Peça ao cliente para assinar no quadro.";return}var img=cv.toDataURL("image/png");fecharModal();aprovar("assinatura_tablet","",img)};
-document.getElementById("srec").onclick=function(){fecharModal();draft.status="recusado";gravar().then(function(ok){if(ok){draft=null;render()}else{draft.status="aberto"}})}}
 function agendar(){sujo=true;clearTimeout(tmr);tmr=setTimeout(autoSalvar,1200)}
 function esperar(ms){return new Promise(function(r){setTimeout(r,ms)})}
 async function flush(){clearTimeout(tmr);await autoSalvar()}
@@ -292,7 +272,6 @@ try{
 var ok=await gravar();if(!ok)return;
 var r=await sb.rpc("aprovar_orcamento",{p_id:draft.id,p_forma:forma||"oficina_balcao",p_obs:obs||null,p_assinatura:assin||null});
 if(r.error){toast("Erro ao aprovar: "+r.error.message);return}
-if(assin)ASS[draft.id]=assin;
 await load();
 var q=qById(draft.id);draft=q?JSON.parse(JSON.stringify(q)):null;
 toast(on(r.data)+(q&&q.tipo==="complementar"?": itens adicionados.":" gerada a partir do "+oc(q.id)+"."));
@@ -304,14 +283,11 @@ if(t.tagName==="A")e.preventDefault();
 if(t.dataset.tab){flush().then(function(){tab=t.dataset.tab;draft=null;busca="";render()});return}
 var a=t.dataset.a;
 if(a==="novo"){draft=novo();delAsk=false;render()}
-else if(a==="abrir"){var q=qById(t.dataset.id);if(!q)return;draft=JSON.parse(JSON.stringify(q));delAsk=false;render();window.scrollTo(0,0);
-if(q.forma==="assinatura_tablet"&&!q.assin){getAss(q.id).then(function(s){if(s&&draft&&draft.id===q.id){draft.assin=s;q.assin=s;render()}})}}
+else if(a==="abrir"){var q=qById(t.dataset.id);if(!q)return;draft=JSON.parse(JSON.stringify(q));delAsk=false;render();window.scrollTo(0,0)}
 else if(a==="verOS"){var o1=osById(t.dataset.id);draft=null;tab="os";fs="todos";busca=o1?on(o1.id):"";render();window.scrollTo(0,0)}
 else if(a==="compl"){var o=osById(t.dataset.id);if(!o)return;draft=novo();draft.tipo="complementar";draft.osId=o.id;draft.cliente=o.cliente;draft.tel=o.tel;draft.moto=o.moto;draft.placa=o.placa;draft.km=o.km;delAsk=false;render();window.scrollTo(0,0)}
 else if(a==="imprimir"){if(window.abrirDoc)window.abrirDoc(draft,"orc")}
-else if(a==="imprimirOS"){var o2=osById(t.dataset.id);if(o2&&window.abrirDoc){var og=qById(o2.orc);(og&&og.forma==="assinatura_tablet"?getAss(og.id):Promise.resolve()).then(function(){window.abrirDoc(o2,"os")})}}
-else if(a==="assinar"){abrirAssinatura()}
-else if(a==="copiarlink"){var lk=linkOrc(draft);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(lk).then(function(){toast("Link copiado.")},function(){toast(lk)})}else{toast(lk)}}
+else if(a==="imprimirOS"){var o2=osById(t.dataset.id);if(o2&&window.abrirDoc)window.abrirDoc(o2,"os")}
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
 else if(a==="ditar"){ditar(t)}
