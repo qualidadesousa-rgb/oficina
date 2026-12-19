@@ -1,7 +1,7 @@
 var tmr=null,sujo=false,salvando=false;
 var S={q:[],os:[]},tab="home",draft=null,fo="todos",fs="todos",busca="",delAsk=false,ocupado=false;
 var CFG={dev:{url:"https://mgwihycilwtusndicyan.supabase.co",key:"sb_publishable_KqXSVmd9svWm8lXt3KLGOQ_cux1aGNV"},prod:{url:"https://wvmxmbttzhyrckhjgurq.supabase.co",key:"sb_publishable_NQixI9we0tmnsftiAZCkQQ_Lp6LwzuM"}};
-var RECUP=/[#&]type=recovery/.test(location.hash),LERRO=/[#&]error(_code|_description)?=/.test(location.hash);
+var RECUP=/[#&]type=(recovery|invite)/.test(location.hash),CONVITE=/[#&]type=invite/.test(location.hash),LERRO=/[#&]error(_code|_description)?=/.test(location.hash);
 var AMB=window.AMBIENTE==="dev"?"dev":"prod",SB_URL=CFG[AMB].url,SB_KEY=CFG[AMB].key,ME=null,sb=null;
 try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){document.getElementById("app").innerHTML='<div class="card">Não foi possível carregar o Supabase. Verifique a conexão.</div>'}
 function save(){}
@@ -59,8 +59,9 @@ function render(){
 pararDitado();
 document.querySelectorAll(".tab").forEach(function(t){t.classList.toggle("on",t.dataset.tab===tab)});
 var a=document.getElementById("app");
-document.getElementById("ttl").textContent=draft?"Orçamento":{home:"Painel",orc:"Orçamentos",os:"Ordens de serviço"}[tab];
+document.getElementById("ttl").textContent=draft?"Orçamento":{home:"Painel",orc:"Orçamentos",os:"Ordens de serviço",acesso:"Acessos"}[tab];
 if(!draft&&tab==="home"){a.innerHTML=home();return}
+if(!draft&&tab==="acesso"){if(ME&&ME.papel==="admin"){acessoView();return}tab="home";a.innerHTML=home();return}
 if(draft){a.innerHTML=editor();items();calc();
 if(ro()){a.querySelectorAll("input,select,textarea").forEach(function(x){x.disabled=true})}
 return}
@@ -204,7 +205,7 @@ var n=60;b.textContent="Reenviar em "+n+"s";var t=setInterval(function(){n--;if(
 b.onclick=enviar;document.getElementById("em").onkeydown=function(e){if(e.key==="Enter")enviar()}}
 function novaSenhaView(){
 var a=document.getElementById("auth"),sh=document.querySelector(".shell");if(sh)sh.style.display="none";
-a.innerHTML='<div class="login card">'+brandHtml("Criar nova senha","Escolha uma senha nova para entrar no sistema.")+'<label>Nova senha</label><input id="np" type="password" autocomplete="new-password"><label style="margin-top:10px">Repita a nova senha</label><input id="np2" type="password" autocomplete="new-password"><div class="msg" id="lm"></div><div class="acts"><button class="btn pri" id="sal">Salvar nova senha</button></div></div>';
+a.innerHTML='<div class="login card">'+(CONVITE?brandHtml("Criar sua senha","Bem-vindo à Stick Motos! Escolha uma senha para entrar no sistema."):brandHtml("Criar nova senha","Escolha uma senha nova para entrar no sistema."))+'<label>Nova senha</label><input id="np" type="password" autocomplete="new-password"><label style="margin-top:10px">Repita a nova senha</label><input id="np2" type="password" autocomplete="new-password"><div class="msg" id="lm"></div><div class="acts"><button class="btn pri" id="sal">Salvar nova senha</button></div></div>';
 var lm=document.getElementById("lm"),b=document.getElementById("sal");
 async function salvar(){var p1=document.getElementById("np").value,p2=document.getElementById("np2").value;lm.style.color="";
 if(p1.length<8){lm.textContent="Use pelo menos 8 caracteres.";return}
@@ -212,18 +213,66 @@ if(p1!==p2){lm.textContent="As duas senhas não são iguais.";return}
 b.disabled=true;lm.textContent="Salvando...";
 var r;try{r=await sb.auth.updateUser({password:p1})}catch(e){r={error:{message:String(e&&e.message)}}}
 if(r.error){b.disabled=false;lm.textContent=/session/i.test(r.error.message)?"Este link venceu ou já foi usado. Volte e peça um novo em Esqueci minha senha.":/same|different/i.test(r.error.message)?"Escolha uma senha diferente da anterior.":/weak|short|least/i.test(r.error.message)?"Senha muito fraca. Use letras e números, com pelo menos 8 caracteres.":"Não foi possível salvar. Tente de novo.";return}
-RECUP=false;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
-toast("Senha alterada com sucesso.");boot()}
+RECUP=false;CONVITE=false;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+toast("Senha salva com sucesso.");boot()}
 b.onclick=salvar;["np","np2"].forEach(function(id){document.getElementById(id).onkeydown=function(e){if(e.key==="Enter")salvar()}})}
+
+var ACC=[];
+var PAPEL={admin:"Administrador",atendente:"Atendente",pendente:"Aguardando liberação"};
+function accErro(e){var m=(e&&e.message)||"";if(/ultimo_admin/.test(m))return"Precisa sobrar pelo menos um administrador ativo.";return"Não foi possível salvar. Tente de novo."}
+async function acessoView(){
+var a=document.getElementById("app");
+a.innerHTML='<div class="card"><h1>Acessos</h1><p class="mu">Carregando...</p></div>';
+var r=await sb.from("perfis").select("id,nome,email,papel,ativo,criado_em").order("criado_em",{ascending:true});
+if(r.error){a.innerHTML='<div class="card"><h1>Acessos</h1><p class="mu">Não foi possível carregar a lista.</p></div>';return}
+ACC=r.data||[];
+var meuId=(await sb.auth.getSession()).data.session.user.id;
+var h='<div class="card"><h1>Convidar pessoa</h1><p class="mu">A pessoa recebe um e-mail para criar a própria senha e já entra com o nível que você escolher.</p><div class="g"><div><label>E-mail</label><input id="cv-email" type="email" autocomplete="off"></div><div><label>Nome</label><input id="cv-nome" autocomplete="off"></div><div><label>Nível de acesso</label><select id="cv-papel"><option value="admin">Administrador</option><option value="atendente">Atendente</option></select></div></div><div class="msg" id="cv-msg"></div><div class="acts"><button class="btn pri" id="cv-ok">Enviar convite</button></div></div>';
+h+='<div class="card"><h1>Quem tem acesso</h1><p class="mu"><b>Administrador</b> faz tudo, inclusive liberar e bloquear acessos e excluir. <b>Atendente</b> cria e aprova orçamentos e acompanha as OS, sem excluir nem gerenciar acessos.</p>';
+ACC.forEach(function(u){
+var eu=u.id===meuId,bloq=u.ativo===false;
+h+='<div class="card" style="margin-top:10px"><div class="row"><div><b>'+esc(u.nome||u.email||"")+'</b>'+(eu?' <span class="badge b-andamento">você</span>':'')+(bloq?' <span class="badge b-aguardando">bloqueado</span>':'')+(u.papel==="pendente"&&!bloq?' <span class="badge b-aguardando">aguardando liberação</span>':'')+'<div class="mu">'+esc(u.email||"")+'</div></div></div>';
+if(!eu){
+h+='<div class="acts"><select data-accpapel="'+u.id+'">';
+["admin","atendente","pendente"].forEach(function(k){if(k==="pendente"&&u.papel!=="pendente")return;h+='<option value="'+k+'"'+(u.papel===k?" selected":"")+'>'+PAPEL[k]+'</option>'});
+h+='</select>'+(bloq?'<button class="btn ok" data-accativar="'+u.id+'">Reativar</button>':'<button class="btn er" data-accbloq="'+u.id+'">Bloquear acesso</button>')+'</div>';
+}else{h+='<p class="mu">'+PAPEL[u.papel]+'</p>'}
+h+='</div>'});
+h+='</div>';
+a.innerHTML=h;
+var msg=document.getElementById("cv-msg");
+document.getElementById("cv-ok").onclick=async function(){
+var em=document.getElementById("cv-email").value.trim().toLowerCase(),nm=document.getElementById("cv-nome").value.trim(),pp=document.getElementById("cv-papel").value,b=this;
+msg.style.color="";
+if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){msg.textContent="Digite um e-mail válido.";return}
+b.disabled=true;msg.textContent="Enviando...";
+var x;try{x=await sb.functions.invoke("convidar-usuario",{body:{email:em,nome:nm,papel:pp,redirectTo:location.origin+location.pathname}})}catch(e){x={error:e}}
+b.disabled=false;
+if(x.error||!x.data||!x.data.ok){var d=x.data&&x.data.detalhe||"";msg.textContent=/rate|limit/i.test(d)?"Muitos e-mails em pouco tempo. Aguarde um pouco e tente de novo.":"Não foi possível enviar o convite.";return}
+toast(x.data.convidado?"Convite enviado para "+em+".":"Acesso atualizado para "+em+".");acessoView()};
+a.querySelectorAll("[data-accpapel]").forEach(function(sel){sel.onchange=async function(){
+var id=sel.dataset.accpapel,v=sel.value;
+var r2=await sb.from("perfis").update({papel:v,ativo:true}).eq("id",id).select("id");
+if(r2.error||!r2.data||!r2.data.length){toast(accErro(r2.error))}else toast("Nível de acesso atualizado.");acessoView()}});
+a.querySelectorAll("[data-accbloq]").forEach(function(bt){bt.onclick=async function(){
+if(bt.dataset.conf!=="1"){bt.dataset.conf="1";bt.textContent="Confirmar bloqueio";return}
+var r2=await sb.from("perfis").update({ativo:false}).eq("id",bt.dataset.accbloq).select("id");
+if(r2.error||!r2.data||!r2.data.length)toast(accErro(r2.error));else toast("Acesso bloqueado.");acessoView()}});
+a.querySelectorAll("[data-accativar]").forEach(function(bt){bt.onclick=async function(){
+var r2=await sb.from("perfis").update({ativo:true}).eq("id",bt.dataset.accativar).select("id");
+if(r2.error||!r2.data||!r2.data.length)toast(accErro(r2.error));else toast("Acesso reativado.");acessoView()}});
+}
 function sair(){sb.auth.signOut().then(boot)}
 async function boot(){
 var sh=document.querySelector(".shell"),au=document.getElementById("auth");
 var s=(await sb.auth.getSession()).data.session;
 if(RECUP&&s){novaSenhaView();return}
 if(!s){sh.style.display="none";var av=null;if(LERRO){av="Este link venceu ou já foi usado. Peça um novo em Esqueci minha senha.";LERRO=false;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}RECUP=false;loginView(av);return}
-var p=(await sb.from("perfis").select("nome,papel").eq("id",s.user.id).maybeSingle()).data;
+var p=(await sb.from("perfis").select("nome,papel,ativo").eq("id",s.user.id).maybeSingle()).data;
+if(p&&p.ativo===false){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Acesso bloqueado</h1><p class="mu">O acesso da conta '+esc(s.user.email)+' está bloqueado. Fale com um administrador da Stick Motos.</p><button class="btn" id="out">Sair</button></div>';document.getElementById("out").onclick=sair;return}
 if(!p||p.papel==="pendente"){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Quase lá</h1><p class="mu">A conta '+esc(s.user.email)+' foi criada e aguarda liberação de um administrador.</p><button class="btn" id="out">Sair</button></div>';document.getElementById("out").onclick=sair;return}
 ME=p;au.innerHTML="";sh.style.display="";
+var ta=document.getElementById("tabacc");if(p.papel==="admin"&&!ta){ta=document.createElement("button");ta.className="tab";ta.id="tabacc";ta.dataset.tab="acesso";ta.textContent="Acessos";var tos=document.querySelector('.tab[data-tab="os"]');if(tos&&tos.parentNode)tos.parentNode.insertBefore(ta,tos.nextSibling)}else if(p.papel!=="admin"&&ta){ta.parentNode.removeChild(ta)}
 document.getElementById("who").textContent=s.user.email+" · "+p.papel;
 if(AMB==="dev"){var ev=document.getElementById("env");ev.textContent="AMBIENTE DE TESTE";ev.style.display=""}
 await load();render()}
