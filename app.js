@@ -1,6 +1,7 @@
 var tmr=null,sujo=false,salvando=false;
 var S={q:[],os:[]},tab="home",draft=null,fo="todos",fs="todos",busca="",delAsk=false,ocupado=false;
 var CFG={dev:{url:"https://mgwihycilwtusndicyan.supabase.co",key:"sb_publishable_KqXSVmd9svWm8lXt3KLGOQ_cux1aGNV"},prod:{url:"https://wvmxmbttzhyrckhjgurq.supabase.co",key:"sb_publishable_NQixI9we0tmnsftiAZCkQQ_Lp6LwzuM"}};
+var RECUP=/[#&]type=recovery/.test(location.hash),LERRO=/[#&]error(_code|_description)?=/.test(location.hash);
 var AMB=window.AMBIENTE==="dev"?"dev":"prod",SB_URL=CFG[AMB].url,SB_KEY=CFG[AMB].key,ME=null,sb=null;
 try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){document.getElementById("app").innerHTML='<div class="card">Não foi possível carregar o Supabase. Verifique a conexão.</div>'}
 function save(){}
@@ -21,7 +22,7 @@ function novo(){return {id:0,tipo:"original",osId:null,cliente:"",tel:"",moto:""
 var SL={aguardando:"Aguardando",andamento:"Em andamento",pronta:"Pronta p/ retirada",entregue:"Entregue"};
 var FORMA={assinatura_tablet:"Assinatura no tablet",oficina_verbal:"Verbal / telefone",oficina_whatsapp:"WhatsApp",oficina_balcao:"Balcão (pessoalmente)",cliente_link:"Link de aprovação (cliente)"};
 var COLS="id,tipo,os_id,cliente,telefone,moto,placa,km,problema,desconto,status,observacoes,criado_em,aprovado_em,aprovacao_forma,aprovacao_obs,aprovado_por_nome,valor_aprovado,token,respondido_em,orcamento_itens(*)";
-var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}.dd{display:flex;gap:6px;align-items:center}.dd input{flex:1;min-width:0}.mic{padding:7px 11px;white-space:nowrap}.mic.on{background:var(--er);border-color:var(--er);color:#fff}.lbl{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:3px}.lbl label{margin:0}";document.head.appendChild(ms);
+var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}.dd{display:flex;gap:6px;align-items:center}.dd input{flex:1;min-width:0}.mic{padding:7px 11px;white-space:nowrap}.mic.on{background:var(--er);border-color:var(--er);color:#fff}.lbl{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:3px}.lbl label{margin:0}.pwrow{display:flex;gap:6px}.pwrow input{flex:1;min-width:0}.lsub{text-align:center;margin:-4px 0 14px}.login a{color:var(--ac)}";document.head.appendChild(ms);
 function hitQ(q){var b=busca.toLowerCase();return !b||(q.cliente+" "+q.placa+" "+q.moto+" "+oc(q.id)+" "+q.id).toLowerCase().indexOf(b)>-1}
 function hitO(o){var b=busca.toLowerCase();return !b||(o.cliente+" "+o.placa+" "+o.moto+" "+on(o.id)+" "+oc(o.orc)).toLowerCase().indexOf(b)>-1}
 function ro(){return !!(draft&&draft.id&&draft.status!=="aberto")}
@@ -166,18 +167,60 @@ if(r2.error){toast("Erro ao carregar OS: "+r2.error.message);return}
 S.q=r.data.map(fromDb);S.os=r2.data.map(fromOs)}
 function toast(m){var t=document.getElementById("toast");t.textContent=m;t.className="show";setTimeout(function(){t.className=""},4500)}
 function val(i){return document.getElementById(i).value.trim()}
-function loginView(){
+function brandHtml(t,s){return (window.LOGO?'<img class="logo-img" src="'+window.LOGO+'" alt="Stick Motos">':'')+'<h1>'+t+'</h1>'+(s?'<p class="mu lsub">'+s+'</p>':'')+(AMB==="dev"?'<div style="text-align:center"><span class="env">AMBIENTE DE TESTE</span></div>':'')}
+function msgLogin(m){m=String(m||"");
+if(/invalid login|invalid credentials/i.test(m))return "E-mail ou senha incorretos.";
+if(/not confirmed/i.test(m))return "Confirme seu e-mail pelo link que enviamos antes de entrar.";
+if(/rate limit|too many/i.test(m))return "Muitas tentativas. Espere alguns minutos e tente de novo.";
+if(/failed to fetch|network/i.test(m))return "Sem conexão com o sistema. Confira a internet e tente de novo.";
+return "Não foi possível entrar. Tente de novo."}
+function loginView(aviso,ok){
 var a=document.getElementById("auth");
-a.innerHTML='<div class="login card"><h1>🏍️ Oficina Pro</h1>'+(AMB==="dev"?'<div class="env">AMBIENTE DE TESTE</div>':'')+'<label>E-mail</label><input id="em" type="email" autocomplete="username"><label style="margin-top:10px">Senha</label><input id="pw" type="password" autocomplete="current-password"><div class="msg" id="lm"></div><div class="acts"><button class="btn pri" id="go">Entrar</button>'+(AMB==="dev"?'<button class="btn" id="reg">Criar conta</button>':'')+'</div></div>';
+a.innerHTML='<div class="login card">'+brandHtml("Stick Motos","Sistema de gestão da oficina")+'<label>E-mail</label><input id="em" type="email" inputmode="email" autocomplete="username"><label style="margin-top:10px">Senha</label><div class="pwrow"><input id="pw" type="password" autocomplete="current-password"><button type="button" class="btn" id="vs">Mostrar</button></div><div class="msg" id="lm"></div><div class="acts"><button class="btn pri" id="go">Entrar</button>'+(AMB==="dev"?'<button class="btn" id="reg">Criar conta</button>':'')+'</div><p style="text-align:center;margin:14px 0 0"><a href="#" id="esq">Esqueci minha senha</a></p><p class="mu" style="text-align:center;font-size:12px;margin:14px 0 0">Stick Motos · (11) 91346-2199</p></div>';
 var lm=document.getElementById("lm");
-document.getElementById("go").onclick=async function(){var r=await sb.auth.signInWithPassword({email:val("em"),password:document.getElementById("pw").value});if(r.error){lm.textContent="Não foi possível entrar: "+r.error.message}else{boot()}};
+if(aviso){lm.textContent=aviso;lm.style.color=ok?"#1f6f3f":""}
+document.getElementById("vs").onclick=function(){var p=document.getElementById("pw");var v=p.type==="password";p.type=v?"text":"password";this.textContent=v?"Ocultar":"Mostrar"};
+async function entrar(){var b=document.getElementById("go");b.disabled=true;lm.style.color="";lm.textContent="";
+try{var r=await sb.auth.signInWithPassword({email:val("em"),password:document.getElementById("pw").value});if(r.error){lm.textContent=msgLogin(r.error.message)}else{boot()}}catch(e){lm.textContent=msgLogin(e&&e.message)}
+b.disabled=false}
+document.getElementById("go").onclick=entrar;
+["em","pw"].forEach(function(id){document.getElementById(id).onkeydown=function(e){if(e.key==="Enter")entrar()}});
+document.getElementById("esq").onclick=function(e){e.preventDefault();esqueciView(val("em"))};
 var rg=document.getElementById("reg");
-if(rg)rg.onclick=async function(){var r=await sb.auth.signUp({email:val("em"),password:document.getElementById("pw").value,options:{data:{nome:val("em")}}});if(r.error){lm.textContent=r.error.message}else if(r.data.session){boot()}else{lm.textContent="Conta criada. Se o e-mail pedir confirmação, confirme e depois clique em Entrar."}}}
+if(rg)rg.onclick=async function(){var r=await sb.auth.signUp({email:val("em"),password:document.getElementById("pw").value,options:{data:{nome:val("em")}}});if(r.error){lm.textContent=msgLogin(r.error.message)}else if(r.data.session){boot()}else{lm.textContent="Conta criada. Se o e-mail pedir confirmação, confirme e depois clique em Entrar."}}}
+function esqueciView(email){
+var a=document.getElementById("auth");
+a.innerHTML='<div class="login card">'+brandHtml("Recuperar senha","Digite o e-mail do seu cadastro. Enviaremos um link para você criar uma nova senha.")+'<label>E-mail</label><input id="em" type="email" inputmode="email" autocomplete="username" value="'+esc(email||"")+'"><div class="msg" id="lm"></div><div class="acts"><button class="btn pri" id="enviarlink">Enviar link</button><button class="btn" id="vol">Voltar</button></div></div>';
+var lm=document.getElementById("lm"),b=document.getElementById("enviarlink");
+document.getElementById("vol").onclick=function(){loginView()};
+async function enviar(){var em=val("em");lm.style.color="";
+if(!/^\S+@\S+\.\S+$/.test(em)){lm.textContent="Digite um e-mail válido.";return}
+b.disabled=true;lm.textContent="Enviando...";
+var redir=location.href.split("#")[0].split("?")[0],r;
+try{r=await sb.auth.resetPasswordForEmail(em,{redirectTo:redir})}catch(e){r={error:{message:String(e&&e.message)}}}
+if(r.error){b.disabled=false;lm.textContent=/rate limit|too many|seconds/i.test(r.error.message)?"Muitos pedidos seguidos. Espere alguns minutos e tente de novo.":"Não foi possível enviar agora. Tente de novo em alguns minutos.";return}
+lm.style.color="#1f6f3f";lm.textContent="Pronto! Se este e-mail estiver cadastrado, você vai receber o link em instantes. Olhe também o spam. O link vale por pouco tempo.";
+var n=60;b.textContent="Reenviar em "+n+"s";var t=setInterval(function(){n--;if(!document.body.contains(b)){clearInterval(t);return}if(n<=0){clearInterval(t);b.disabled=false;b.textContent="Enviar de novo"}else{b.textContent="Reenviar em "+n+"s"}},1000)}
+b.onclick=enviar;document.getElementById("em").onkeydown=function(e){if(e.key==="Enter")enviar()}}
+function novaSenhaView(){
+var a=document.getElementById("auth"),sh=document.querySelector(".shell");if(sh)sh.style.display="none";
+a.innerHTML='<div class="login card">'+brandHtml("Criar nova senha","Escolha uma senha nova para entrar no sistema.")+'<label>Nova senha</label><input id="np" type="password" autocomplete="new-password"><label style="margin-top:10px">Repita a nova senha</label><input id="np2" type="password" autocomplete="new-password"><div class="msg" id="lm"></div><div class="acts"><button class="btn pri" id="sal">Salvar nova senha</button></div></div>';
+var lm=document.getElementById("lm"),b=document.getElementById("sal");
+async function salvar(){var p1=document.getElementById("np").value,p2=document.getElementById("np2").value;lm.style.color="";
+if(p1.length<8){lm.textContent="Use pelo menos 8 caracteres.";return}
+if(p1!==p2){lm.textContent="As duas senhas não são iguais.";return}
+b.disabled=true;lm.textContent="Salvando...";
+var r;try{r=await sb.auth.updateUser({password:p1})}catch(e){r={error:{message:String(e&&e.message)}}}
+if(r.error){b.disabled=false;lm.textContent=/session/i.test(r.error.message)?"Este link venceu ou já foi usado. Volte e peça um novo em Esqueci minha senha.":/same|different/i.test(r.error.message)?"Escolha uma senha diferente da anterior.":/weak|short|least/i.test(r.error.message)?"Senha muito fraca. Use letras e números, com pelo menos 8 caracteres.":"Não foi possível salvar. Tente de novo.";return}
+RECUP=false;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+toast("Senha alterada com sucesso.");boot()}
+b.onclick=salvar;["np","np2"].forEach(function(id){document.getElementById(id).onkeydown=function(e){if(e.key==="Enter")salvar()}})}
 function sair(){sb.auth.signOut().then(boot)}
 async function boot(){
 var sh=document.querySelector(".shell"),au=document.getElementById("auth");
 var s=(await sb.auth.getSession()).data.session;
-if(!s){sh.style.display="none";loginView();return}
+if(RECUP&&s){novaSenhaView();return}
+if(!s){sh.style.display="none";var av=null;if(LERRO){av="Este link venceu ou já foi usado. Peça um novo em Esqueci minha senha.";LERRO=false;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}RECUP=false;loginView(av);return}
 var p=(await sb.from("perfis").select("nome,papel").eq("id",s.user.id).maybeSingle()).data;
 if(!p||p.papel==="pendente"){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Quase lá</h1><p class="mu">A conta '+esc(s.user.email)+' foi criada e aguarda liberação de um administrador.</p><button class="btn" id="out">Sair</button></div>';document.getElementById("out").onclick=sair;return}
 ME=p;au.innerHTML="";sh.style.display="";
@@ -301,4 +344,4 @@ else if(a==="recusar"){draft.status="recusado";gravar().then(function(ok){if(ok)
 else if(a==="reabrir"){draft.status="aberto";gravar().then(function(ok){if(ok)render()})}
 else if(a==="excluir"){if(!delAsk){delAsk=true;render();return}sb.from("orcamentos").delete().eq("id",draft.id).select("id").then(function(r){delAsk=false;if(r.error&&r.error.code==="23503"){toast("Este orçamento já está ligado a uma OS e não pode ser excluído.");render();return}if(r.error||!r.data.length){toast("Sem permissão para excluir este orçamento.");render();return}draft=null;load().then(render)})}});
 document.getElementById("sair").onclick=sair;
-if(sb){boot()}
+if(sb){if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot()}
