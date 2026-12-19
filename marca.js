@@ -11,11 +11,8 @@ function img(){var i=new Image();i.className="logo-img";i.alt=NOME;i.src=LOGO;re
 var lg=document.querySelector(".brand .logo");if(lg)lg.replaceWith(img());
 var bn=document.querySelector(".brand b");if(bn)bn.textContent=NOME;
 var bs=document.querySelector(".brand small");if(bs)bs.textContent="Gestão da oficina";
-var lv=window.loginView;
-window.loginView=function(){lv();var h=document.querySelector(".login h1");if(h){h.textContent=NOME;h.parentNode.insertBefore(img(),h)}};
 var w0=window.wa;
 window.wa=function(q,t){var u=w0(q,t),p=u.indexOf("?text=");if(p<0)return u;
 var msg=decodeURIComponent(u.slice(p+6))+"\n\n— "+NOME+" · "+FONE;
 return u.slice(0,p)+"?text="+encodeURIComponent(msg)};
 })();
-if(document.getElementById("go"))window.loginView();
