@@ -23,11 +23,41 @@ var FORMA={assinatura_tablet:"Assinatura no tablet",oficina_verbal:"Verbal / tel
 var COLS="id,tipo,os_id,cliente,telefone,moto,placa,km,problema,desconto,status,observacoes,criado_em,aprovado_em,aprovacao_forma,aprovacao_obs,aprovado_por_nome,valor_aprovado,token,respondido_em,orcamento_itens(*)";
 var ASS={};
 async function getAss(id){if(ASS[id])return ASS[id];var r=await sb.from("orcamentos").select("assinatura").eq("id",id).single();if(!r.error&&r.data&&r.data.assinatura)ASS[id]=r.data.assinatura;return ASS[id]||""}
-var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}";document.head.appendChild(ms);
+var ms=document.createElement("style");ms.textContent="#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,20,40,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}#modal .box{background:#fff;color:#14213d;border-radius:12px;padding:18px;width:100%;max-width:560px;max-height:100%;overflow:auto}#modal canvas{width:100%;height:200px;border:2px dashed #9aa7c2;border-radius:8px;touch-action:none;background:#fff;display:block}#modal table{width:100%}#modal input,#modal select{background:#fff;color:#14213d;border:1px solid #cfd6e4;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}#modal label{display:block;font-size:12px;margin-bottom:4px}.dd{display:flex;gap:6px;align-items:center}.dd input{flex:1;min-width:0}.mic{padding:7px 11px;white-space:nowrap}.mic.on{background:var(--er);border-color:var(--er);color:#fff}.lbl{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:3px}.lbl label{margin:0}";document.head.appendChild(ms);
 function hitQ(q){var b=busca.toLowerCase();return !b||(q.cliente+" "+q.placa+" "+q.moto+" "+oc(q.id)+" "+q.id).toLowerCase().indexOf(b)>-1}
 function hitO(o){var b=busca.toLowerCase();return !b||(o.cliente+" "+o.placa+" "+o.moto+" "+on(o.id)+" "+oc(o.orc)).toLowerCase().indexOf(b)>-1}
 function ro(){return !!(draft&&draft.id&&draft.status!=="aberto")}
+var TEM_VOZ=!!(window.SpeechRecognition||window.webkitSpeechRecognition),DIT=null;
+function pararDitado(){
+if(!DIT)return;var d=DIT;DIT=null;
+try{d.rec.stop()}catch(e){}
+if(d.btn){d.btn.textContent=d.rot;d.btn.classList.remove("on")}
+if(d.el&&document.body.contains(d.el)){var v=d.el.value.replace(/\s+$/,"");if(v!==d.el.value){d.el.value=v;d.el.dispatchEvent(new Event("input",{bubbles:true}))}}}
+function ditar(btn){
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){toast("Este navegador não tem ditado por voz. Use o microfone do teclado.");return}
+var mesmo=DIT&&DIT.btn===btn;pararDitado();if(mesmo)return;
+if(!draft||ro())return;
+var el=btn.dataset.alvo==="d"?document.querySelector('[data-i="'+btn.dataset.n+'"][data-k="d"]'):document.querySelector('[data-f="problema"]');
+if(!el)return;
+var rec=new SR(),rot=btn.textContent,base=el.value.replace(/\s+$/,""),fin="",vazios=0,ouviu=false;
+if(base)base+=" ";
+rec.lang="pt-BR";rec.continuous=false;rec.interimResults=true;
+function poe(t){el.value=base+t;el.dispatchEvent(new Event("input",{bubbles:true}))}
+rec.onresult=function(ev){var tmp="";ouviu=true;vazios=0;
+for(var k=ev.resultIndex;k<ev.results.length;k++){var r=ev.results[k];if(r.isFinal)fin+=r[0].transcript.trim()+" ";else tmp+=r[0].transcript}
+poe((fin+tmp).replace(/\s+$/,""))};
+rec.onerror=function(ev){if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){pararDitado();toast("Permita o uso do microfone no navegador para ditar.")}};
+rec.onend=function(){
+if(!DIT||DIT.rec!==rec)return;
+if(!ouviu){vazios++}
+if(vazios>=2){pararDitado();return}
+ouviu=false;try{rec.start()}catch(e){pararDitado()}};
+DIT={rec:rec,btn:btn,el:el,rot:rot};
+btn.textContent=rot.indexOf("Falar")>=0?"⏹ Parar":"⏹";btn.classList.add("on");
+try{rec.start()}catch(e){pararDitado()}}
 function render(){
+pararDitado();
 document.querySelectorAll(".tab").forEach(function(t){t.classList.toggle("on",t.dataset.tab===tab)});
 var a=document.getElementById("app");
 document.getElementById("ttl").textContent=draft?"Orçamento":{home:"Painel",orc:"Orçamentos",os:"Ordens de serviço"}[tab];
@@ -87,15 +117,16 @@ if(d.status==="recusado"&&d.forma==="cliente_link")h+='<p class="mu" style="marg
 if(!lock)h+='<div style="margin-top:12px"><button class="btn" data-a="lula">🎤 Falar com o Lula</button></div>';
 h+='<div class="g" style="margin-top:12px"><div><label>Cliente *</label><input data-f="cliente" value="'+esc(d.cliente)+'"></div><div><label>Telefone</label><input data-f="tel" inputmode="tel" value="'+esc(d.tel)+'"></div>'+
 '<div><label>Moto (modelo/ano) *</label><input data-f="moto" value="'+esc(d.moto)+'"></div><div class="g3 g" style="gap:10px;padding:0"><div><label>Placa</label><input data-f="placa" value="'+esc(d.placa)+'"></div><div><label>Km</label><input data-f="km" inputmode="numeric" value="'+esc(d.km)+'"></div></div>'+
-'<div class="full"><label>Problema relatado</label><textarea data-f="problema">'+esc(d.problema)+'</textarea></div></div>'+
+'<div class="full"><div class="lbl"><label>Problema relatado</label>'+(TEM_VOZ&&!lock?'<button type="button" class="btn mic" data-a="ditar" data-alvo="p">🎤 Falar</button>':'')+'</div><textarea data-f="problema">'+esc(d.problema)+'</textarea></div></div>'+
 '<h3 style="margin:16px 0 8px">Itens</h3><div id="its"></div>'+(lock?'':'<button class="btn" data-a="additem">+ Adicionar item</button>')+
 '<div class="g" style="margin-top:12px"><div><label>Desconto (R$)</label><input data-f="desc" inputmode="decimal" value="'+esc(d.desc)+'"></div></div>'+
 '<div class="tot">Total: <span id="tot"></span></div><div class="msg" id="msg"></div><div class="mu" id="auto"></div>'+
 '<div class="acts">'+(lock?'':'<button class="btn pri" data-a="salvar">Salvar</button>')+(d.status==="aberto"?'<button class="btn ok" data-a="aprovar">Aprovar</button><button class="btn" data-a="assinar">Coletar assinatura</button><button class="btn" data-a="recusar">Recusar</button>':'')+(d.status==="recusado"?'<button class="btn" data-a="reabrir">Reabrir</button>':'')+(d.id&&ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluir">'+(delAsk?"Confirmar exclusão":"Excluir")+'</button>':'')+'<button class="btn" data-a="imprimir">Imprimir / PDF</button>'+(d.id&&d.token&&d.status==="aberto"?'<button class="btn" data-a="copiarlink">Copiar link de aprovação</button>':'')+'<a class="btn" target="_blank" rel="noopener" data-wa="orc" href="#" style="text-decoration:none">Enviar por WhatsApp</a><button class="btn" data-a="voltar">Voltar</button></div></div>';
 return h}
 function items(){
+pararDitado();
 var c=document.getElementById("its");if(!c)return;var h="",lock=ro();
-draft.itens.forEach(function(i,n){h+='<div class="it"><select data-i="'+n+'" data-k="t"><option'+(i.t==="Serviço"?" selected":"")+'>Serviço</option><option'+(i.t==="Peça"?" selected":"")+'>Peça</option></select><input class="d" placeholder="Descrição" data-i="'+n+'" data-k="d" value="'+esc(i.d)+'"><input placeholder="Qtd" inputmode="decimal" data-i="'+n+'" data-k="q" value="'+esc(i.q)+'"><input placeholder="Valor" inputmode="decimal" data-i="'+n+'" data-k="v" value="'+esc(i.v)+'">'+(lock?'':'<button class="btn er x" data-a="rmitem" data-n="'+n+'">✕</button>')+'</div>'});
+draft.itens.forEach(function(i,n){h+='<div class="it"><select data-i="'+n+'" data-k="t"><option'+(i.t==="Serviço"?" selected":"")+'>Serviço</option><option'+(i.t==="Peça"?" selected":"")+'>Peça</option></select><div class="d dd"><input placeholder="Descrição" data-i="'+n+'" data-k="d" value="'+esc(i.d)+'">'+(TEM_VOZ&&!lock?'<button type="button" class="btn mic" data-a="ditar" data-alvo="d" data-n="'+n+'" title="Falar a descrição">🎤</button>':'')+'</div><input placeholder="Qtd" inputmode="decimal" data-i="'+n+'" data-k="q" value="'+esc(i.q)+'"><input placeholder="Valor" inputmode="decimal" data-i="'+n+'" data-k="v" value="'+esc(i.v)+'">'+(lock?'':'<button class="btn er x" data-a="rmitem" data-n="'+n+'">✕</button>')+'</div>'});
 c.innerHTML=h}
 function calc(){var e=document.getElementById("tot");if(e)e.textContent=brl(tot(draft))}
 function fone(t){var n=String(t||"").replace(/\D/g,"");if(n&&n.length<=11)n="55"+n;return n}
@@ -283,6 +314,7 @@ else if(a==="assinar"){abrirAssinatura()}
 else if(a==="copiarlink"){var lk=linkOrc(draft);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(lk).then(function(){toast("Link copiado.")},function(){toast(lk)})}else{toast(lk)}}
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
+else if(a==="ditar"){ditar(t)}
 else if(a==="lula"){abrirLula()}
 else if(a==="additem"){draft.itens.push({t:"Serviço",d:"",q:1,v:""});items()}
 else if(a==="rmitem"){draft.itens.splice(+t.dataset.n,1);if(!draft.itens.length)draft.itens.push({t:"Serviço",d:"",q:1,v:""});items();calc();agendar()}
