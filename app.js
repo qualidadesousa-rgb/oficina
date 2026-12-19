@@ -1,5 +1,5 @@
 var tmr=null,sujo=false,salvando=false;
-var S={q:[],os:[]},tab="home",draft=null,fo="todos",fs="todos",busca="",delAsk=false,ocupado=false;
+var S={q:[],os:[]},tab="home",draft=null,fo="todos",fs="todos",busca="",delAsk=false,delOs=null,ocupado=false;
 var CFG={dev:{url:"https://mgwihycilwtusndicyan.supabase.co",key:"sb_publishable_KqXSVmd9svWm8lXt3KLGOQ_cux1aGNV"},prod:{url:"https://wvmxmbttzhyrckhjgurq.supabase.co",key:"sb_publishable_NQixI9we0tmnsftiAZCkQQ_Lp6LwzuM"}};
 var RECUP=/[#&]type=(recovery|invite)/.test(location.hash),CONVITE=/[#&]type=invite/.test(location.hash),LERRO=/[#&]error(_code|_description)?=/.test(location.hash);
 var AMB=window.AMBIENTE==="dev"?"dev":"prod",SB_URL=CFG[AMB].url,SB_KEY=CFG[AMB].key,ME=null,sb=null;
@@ -90,7 +90,7 @@ h+='</table>';
 h+='<div class="g" style="margin-top:10px"><div><label>Status</label><select data-os="'+o.id+'">';
 Object.keys(SL).forEach(function(k){h+='<option value="'+k+'"'+(o.status===k?" selected":"")+'>'+SL[k]+'</option>'});
 h+='</select></div><div><label>Observações da oficina</label><input data-obs="'+o.id+'" value="'+esc(o.obs||"")+'"></div></div>';
-h+='<div class="acts"><button class="btn" data-a="imprimirOS" data-id="'+o.id+'">Imprimir OS</button><button class="btn" data-a="compl" data-id="'+o.id+'">+ Orçamento complementar</button><button class="btn" data-a="abrir" data-id="'+o.orc+'">Ver orçamento de origem</button><a class="btn" target="_blank" rel="noopener" data-wa="os" data-id="'+o.id+'" href="#" style="text-decoration:none">Avisar cliente no WhatsApp</a></div>';
+h+='<div class="acts"><button class="btn" data-a="imprimirOS" data-id="'+o.id+'">Imprimir OS</button><button class="btn" data-a="compl" data-id="'+o.id+'">+ Orçamento complementar</button><button class="btn" data-a="abrir" data-id="'+o.orc+'">Ver orçamento de origem</button><a class="btn" target="_blank" rel="noopener" data-wa="os" data-id="'+o.id+'" href="#" style="text-decoration:none">Avisar cliente no WhatsApp</a>'+(ME&&ME.papel==="admin"?'<button class="btn er" data-a="excluirOS" data-id="'+o.id+'">'+(delOs===o.id?"Confirmar exclusão da OS":"Excluir OS")+'</button>':'')+'</div>'+(delOs===o.id?'<p class="mu" style="color:#b42318">Ao excluir, a OS some e o orçamento de origem volta a ficar aberto (dá para aprovar de novo). Os orçamentos complementares desta OS também são excluídos. Não dá para desfazer. Clique de novo para confirmar, ou em qualquer outro botão para cancelar.</p>':'');
 h+='<details style="margin-top:10px"><summary class="mu">Histórico</summary>'+o.hist.map(function(x){return '<div class="mu">'+dth(x.em)+' — '+esc(x.ev)+(x.st?' ('+SL[x.st]+')':'')+'</div>'}).join("")+'</details></div>'});
 }
 a.innerHTML=h}
@@ -374,11 +374,15 @@ var t=e.target.closest("[data-a],[data-tab]");if(!t)return;
 if(t.tagName==="A")e.preventDefault();
 if(t.dataset.tab){flush().then(function(){tab=t.dataset.tab;draft=null;busca="";render()});return}
 var a=t.dataset.a;
+if(delOs!==null&&a!=="excluirOS")delOs=null;
 if(a==="novo"){draft=novo();delAsk=false;render()}
 else if(a==="abrir"){var q=qById(t.dataset.id);if(!q)return;draft=JSON.parse(JSON.stringify(q));delAsk=false;render();window.scrollTo(0,0)}
 else if(a==="verOS"){var o1=osById(t.dataset.id);draft=null;tab="os";fs="todos";busca=o1?on(o1.id):"";render();window.scrollTo(0,0)}
 else if(a==="compl"){var o=osById(t.dataset.id);if(!o)return;draft=novo();draft.tipo="complementar";draft.osId=o.id;draft.cliente=o.cliente;draft.tel=o.tel;draft.moto=o.moto;draft.placa=o.placa;draft.km=o.km;delAsk=false;render();window.scrollTo(0,0)}
 else if(a==="imprimir"){if(window.abrirDoc)window.abrirDoc(draft,"orc")}
+else if(a==="excluirOS"){var oid=+t.dataset.id;if(delOs!==oid){delOs=oid;render();return}
+delOs=null;sb.rpc("excluir_os",{p_id:oid}).then(function(r){if(r.error){toast(/permiss/.test(r.error.message||"")?"Sem permissão para excluir esta OS.":"Não foi possível excluir a OS.");render();return}
+toast("OS excluída. O orçamento de origem voltou a ficar aberto.");load().then(render)})}
 else if(a==="imprimirOS"){var o2=osById(t.dataset.id);if(o2&&window.abrirDoc)window.abrirDoc(o2,"os")}
 else if(a==="fo"){fo=t.dataset.v;render()}
 else if(a==="fs"){fs=t.dataset.v;render()}
