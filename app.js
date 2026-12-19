@@ -232,6 +232,7 @@ h+='<div class="card"><h1>Quem tem acesso</h1><p class="mu"><b>Administrador</b>
 ACC.forEach(function(u){
 var eu=u.id===meuId,bloq=u.ativo===false;
 h+='<div class="card" style="margin-top:10px"><div class="row"><div><b>'+esc(u.nome||u.email||"")+'</b>'+(eu?' <span class="badge b-andamento">você</span>':'')+(bloq?' <span class="badge b-aguardando">bloqueado</span>':'')+(u.papel==="pendente"&&!bloq?' <span class="badge b-aguardando">aguardando liberação</span>':'')+'<div class="mu">'+esc(u.email||"")+'</div></div></div>';
+h+='<div style="margin-top:8px"><label>Nome</label><input data-accnome="'+u.id+'" value="'+esc(u.nome||"")+'" maxlength="80" placeholder="Nome de quem usa" style="max-width:320px"></div>';
 if(!eu){
 h+='<div class="acts"><select data-accpapel="'+u.id+'">';
 ["admin","atendente","pendente"].forEach(function(k){if(k==="pendente"&&u.papel!=="pendente")return;h+='<option value="'+k+'"'+(u.papel===k?" selected":"")+'>'+PAPEL[k]+'</option>'});
@@ -250,6 +251,11 @@ var x;try{x=await sb.functions.invoke("convidar-usuario",{body:{email:em,nome:nm
 b.disabled=false;
 if(x.error||!x.data||!x.data.ok){var d=x.data&&x.data.detalhe||"";msg.textContent=/rate|limit/i.test(d)?"Muitos e-mails em pouco tempo. Aguarde um pouco e tente de novo.":"Não foi possível enviar o convite.";return}
 toast(x.data.convidado?"Convite enviado para "+em+".":"Acesso atualizado para "+em+".");acessoView()};
+a.querySelectorAll("[data-accnome]").forEach(function(inp){inp.onchange=async function(){
+var v=inp.value.trim();if(!v){toast("Digite um nome.");acessoView();return}
+var r2=await sb.from("perfis").update({nome:v}).eq("id",inp.dataset.accnome).select("id");
+if(r2.error||!r2.data||!r2.data.length){toast(accErro(r2.error));return}
+toast("Nome salvo.");if(inp.dataset.accnome===meuId){ME.nome=v;pintaWho((await sb.auth.getSession()).data.session.user.email,v,ME.papel)}acessoView()}});
 a.querySelectorAll("[data-accpapel]").forEach(function(sel){sel.onchange=async function(){
 var id=sel.dataset.accpapel,v=sel.value;
 var r2=await sb.from("perfis").update({papel:v,ativo:true}).eq("id",id).select("id");
@@ -262,6 +268,8 @@ a.querySelectorAll("[data-accativar]").forEach(function(bt){bt.onclick=async fun
 var r2=await sb.from("perfis").update({ativo:true}).eq("id",bt.dataset.accativar).select("id");
 if(r2.error||!r2.data||!r2.data.length)toast(accErro(r2.error));else toast("Acesso reativado.");acessoView()}});
 }
+function pintaWho(email,nome,papel){var w=document.getElementById("who");if(!w)return;
+w.innerHTML=(nome&&nome!==email?'<div style="word-break:normal;font-weight:700;color:#fff;font-size:14px">'+esc(nome)+'</div>':'')+'<div style="word-break:normal;overflow-wrap:anywhere">'+esc(email)+'</div><div style="word-break:normal;font-weight:600">'+({admin:"Administrador",atendente:"Atendente"}[papel]||esc(papel))+'</div>'}
 function sair(){sb.auth.signOut().then(boot)}
 async function boot(){
 var sh=document.querySelector(".shell"),au=document.getElementById("auth");
@@ -273,7 +281,7 @@ if(p&&p.ativo===false){sh.style.display="none";au.innerHTML='<div class="login c
 if(!p||p.papel==="pendente"){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Quase lá</h1><p class="mu">A conta '+esc(s.user.email)+' foi criada e aguarda liberação de um administrador.</p><button class="btn" id="out">Sair</button></div>';document.getElementById("out").onclick=sair;return}
 ME=p;au.innerHTML="";sh.style.display="";
 var ta=document.getElementById("tabacc");if(p.papel==="admin"&&!ta){ta=document.createElement("button");ta.className="tab";ta.id="tabacc";ta.dataset.tab="acesso";ta.textContent="Acessos";var tos=document.querySelector('.tab[data-tab="os"]');if(tos&&tos.parentNode)tos.parentNode.insertBefore(ta,tos.nextSibling)}else if(p.papel!=="admin"&&ta){ta.parentNode.removeChild(ta)}
-document.getElementById("who").textContent=s.user.email+" · "+p.papel;
+pintaWho(s.user.email,p.nome,p.papel);
 if(AMB==="dev"){var ev=document.getElementById("env");ev.textContent="AMBIENTE DE TESTE";ev.style.display=""}
 await load();render()}
 document.addEventListener("input",function(e){
