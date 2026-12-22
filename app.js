@@ -295,13 +295,19 @@ if(r2.error||!r2.data||!r2.data.length)toast(accErro(r2.error));else toast("Aces
 }
 function pintaWho(email,nome,papel){var w=document.getElementById("who");if(!w)return;
 w.innerHTML=(nome&&nome!==email?'<div style="word-break:normal;font-weight:700;color:#fff;font-size:14px">'+esc(nome)+'</div>':'')+'<div style="word-break:normal;overflow-wrap:anywhere">'+esc(email)+'</div><div style="word-break:normal;font-weight:600">'+({admin:"Administrador",atendente:"Atendente"}[papel]||esc(papel))+'</div>'}
-function sair(){sb.auth.signOut().then(boot)}
+function sair(){sb.auth.signOut({scope:"local"}).then(boot,boot)}
 async function boot(){
 var sh=document.querySelector(".shell"),au=document.getElementById("auth");
 var s=(await sb.auth.getSession()).data.session;
 if(RECUP&&s){novaSenhaView();return}
 if(!s){sh.style.display="none";var av=null;if(LERRO){av="Este link venceu ou já foi usado. Peça um novo em Esqueci minha senha.";LERRO=false;try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}RECUP=false;loginView(av);return}
-var p=(await sb.from("perfis").select("nome,papel,ativo").eq("id",s.user.id).maybeSingle()).data;
+var pq=function(uid){return sb.from("perfis").select("nome,papel,ativo").eq("id",uid).maybeSingle()};
+var r=await pq(s.user.id);
+if(r.error){var rf=null;try{rf=await sb.auth.refreshSession()}catch(e){}
+if(rf&&rf.data&&rf.data.session){s=rf.data.session;r=await pq(s.user.id)}
+else{try{await sb.auth.signOut({scope:"local"})}catch(e){}sh.style.display="none";loginView("Sua sessão expirou. Entre de novo.");return}}
+if(r.error){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Não deu para carregar</h1><p class="mu">Não consegui confirmar o seu acesso agora. Verifique a internet e tente de novo.</p><button class="btn pri" id="again">Tentar de novo</button> <button class="btn" id="out">Sair</button></div>';document.getElementById("again").onclick=boot;document.getElementById("out").onclick=sair;return}
+var p=r.data;
 if(p&&p.ativo===false){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Acesso bloqueado</h1><p class="mu">O acesso da conta '+esc(s.user.email)+' está bloqueado. Fale com um administrador da Stick Motos.</p><button class="btn" id="out">Sair</button></div>';document.getElementById("out").onclick=sair;return}
 if(!p||p.papel==="pendente"){sh.style.display="none";au.innerHTML='<div class="login card"><h1>Quase lá</h1><p class="mu">A conta '+esc(s.user.email)+' foi criada e aguarda liberação de um administrador.</p><button class="btn" id="out">Sair</button></div>';document.getElementById("out").onclick=sair;return}
 ME=p;au.innerHTML="";sh.style.display="";
